@@ -1,7 +1,7 @@
 # AI Insights Changelog
 
 ## v2.17.0 - **WIP; UNRELEASED** - Pipeline Stage Correction, Tool Registry, and Supervisor Fix
-> mcp v2.14.0 · personas v3.40.0 · orchestrator v1.6.0
+> mcp v2.14.0 · personas v3.41.0 · orchestrator v1.6.0
 
 **A work package's pipeline stage list can now be fixed after creation instead of staying wrong
 for good.** A PM-only `ledger_update_pipeline_stages` tool replaces a mis-transcribed stage list
@@ -26,21 +26,32 @@ supervisor now handles rework-limited and halted work packages correctly.
 - Docs: Workflow specification v2.10.0 defines headless handling of every PM action.
 - Docs: Updated root, MCP server, and orchestrator documentation accordingly.
 
-## v2.16.0 - Untracked Name Mapping and CTX Removal
-> mcp v2.13.0
+## v2.16.0 - Task Tools, Browser CLI and Name Mapping
+> mcp v2.13.0 · personas v3.40.0
 
-**The persona name mapping is now a generated file, and the server runs fine without it.**
-The GUI offers a one-click persona build when output is missing, and the CLI can repair it.
-CTX generation has been removed entirely, including its command and tracked output. After
-pulling, run the CLI setup once to rebuild the mapping.
+**Agents can now add, find, update and delete tasks through six new MCP tools.**
+The GUI gains a Tasks tab, and a new Ledger Task Curator closes tasks a finished plan shipped.
+A new browser command lets agents drive a browser from the CLI. The persona name mapping is
+now generated and the server runs without it; after pulling, run the CLI setup once.
 
+- MCP: Added six task tools with colours, tags, ticket references, sorting and per-store storage.
 - MCP: Server and GUI start and keep running when the name-mapping file is missing.
+- MCP: Improved atomic JSON writes with retry for transient Windows rename errors.
+- MCP: Added a shared `renameWithRetry` helper for Windows file system access.
+- GUI: Added a Tasks tab to browse, search, filter, sort, create, edit and delete tasks.
+- GUI: Added a Configuration → Tasks tab for ticket base URL, default queue and page size.
+- GUI: Task list warns when a store has errors; added a global keyboard focus ring.
 - GUI: A banner offers a one-click "Build personas" when persona build output is missing.
-- CLI: `doctor` and `setup` detect a missing name-mapping file and offer to regenerate it.
-- Build: The name-mapping file is no longer tracked in Git; it is generated per clone.
+- CLI: Added the `ai-insights-browser` command, a Playwright browser tool with named sessions.
+- CLI: Browser tool prints absolute file paths and offers an opt-in inline page snapshot.
+- CLI: Browser `close-all` and `kill-all` now require `--force`.
+- CLI: Setup and health checks cover the browser tool; `link-cli` restores a missing command.
+- CLI: `doctor` and `setup` detect and repair a missing name-mapping file.
 - CLI: Removed the `ctx-generate` command.
-- Build: Removed CTX generation; `build-maintain` no longer needs the `ctx` binary.
-- Build: Removed the tracked CTX output and configuration files.
+- Personas: Added Ledger Task Curator; Synthesis now reconciles tasks after archiving knowledge.
+- Personas: Browser-capable personas now drive a browser through the browser tool.
+- Build: The name-mapping file is no longer tracked in Git; it is generated per clone.
+- Build: Removed CTX generation and its tracked output and configuration.
 - Git: The pre-commit hook no longer warns about stale CTX output.
 - Docs: Manifests no longer mention CTX generation; a guard test keeps it from returning.
 
