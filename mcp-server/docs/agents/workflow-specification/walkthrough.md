@@ -140,6 +140,7 @@ Inactive stages are skipped entirely when not in `active_pipeline_stages` — `r
 | `CANONICAL_PIPELINE_ORDERING` | `["implementation", "qa", "security-audit", "code-review", "release-engineering", "documentation"]` | Fixed ordering of all six pipeline types. All `active_pipeline_stages` must be subsequences of this. See [§4.2](data-model.md#42-pipeline-stage-constants) |
 | `STALE_PIPELINE_HOURS` | 24 | Hours before a pipeline is considered stale |
 | `MAX_REWORK_COUNT` | 5 | Circuit-breaker threshold: `MAX_REWORK_COUNT - 1` reworks run; the `MAX`-th rework start is refused and its counter increment persisted |
+| `MAX_DISPATCHES_WITHOUT_PROGRESS` | 3 | Consecutive dispatches without progress before a headless orchestrator treats a routable WP as halted ([§16.3e](dependencies-and-rework.md#163e-headless-resolution-of-pm-review-actions)). Spec-only until the orchestrator implementation adds it to `shared/workflow-manifest.json` `constants`; its absence there is not drift |
 | `MAX_HANDOFF_DEPTH` | 50 | Static floor for auto-handoff chain depth (runtime-configurable). Effective max = `max(50, total_work_packages × 30)` — see [§18.2.1](auxiliary-systems.md#1821-dynamic-effective-maximum) |
 
 ## Appendix B: Action Types Reference
@@ -147,10 +148,11 @@ Inactive stages are skipped entirely when not in `active_pipeline_stages` — `r
 | Action | Emitted By | Meaning |
 |--------|------------|---------|
 | `CREATE_WORK_PACKAGES` | PM | No WPs exist; PM should create them |
-| `UNBLOCK_WP` | PM | WP blocked by non-dependency blocker; PM should investigate |
+| `UNBLOCK_WP` | PM | WP blocked by non-dependency blocker; PM should investigate (headless: §16.3e) |
 | `REVIEW_REWORK_LIMIT` | PM | WP hit per-pipeline rework limit; PM must cancel or restructure |
-| `REVIEW_STALE` | PM | Stale pipeline detected; PM should coordinate with assigned agent |
-| `REVIEW_ABANDONED` | PM | IN_PROGRESS WP with no pipeline activity within staleness threshold and claimed longer than staleness threshold; claimed but abandoned. PM should re-claim or unclaim |
+| `REVIEW_STALE` | PM | Stale pipeline detected; PM should coordinate with assigned agent (headless: §16.3e) |
+| `REVIEW_ABANDONED` | PM | Defensive integrity check (§21.40): IN_PROGRESS WP with no IN_PROGRESS pipeline, idle and claimed for at least `STALE_PIPELINE_HOURS`, and no pipeline-role action derivable (`hasPendingRoleAction` §14.14 false) because `active_pipeline_stages` violates a structural rule (§9b.2 Rules 1–4) or a stage resolves to no owner. Unreachable on a validated ledger; carries `idle_hours` and `integrity_reason`. Fatal in headless runs (§16.3e) |
+| `ROUTE_PIPELINE_AGENT` | PM | Idle IN_PROGRESS WP whose next stage has an owner (routing walk, priority 3d §14.1.2; a pending targeted rework is routed first, §14.15). Carries `idle_hours`; the owner continues the WP. Headless: dispatch the named agent, subject to `MAX_DISPATCHES_WITHOUT_PROGRESS` (§16.3e) |
 | `GENERATE_SYNTHESIS` | Synthesis | All WPs terminal; generate report |
 | `IMPLEMENT` | Developer | WP needs implementation |
 | `RUN_QA` | QA | WP needs QA validation |
@@ -158,7 +160,7 @@ Inactive stages are skipped entirely when not in `active_pipeline_stages` — `r
 | `RUN_SECURITY_AUDIT` | Security Auditor | WP needs security audit (only for WPs with `security-audit` in `active_pipeline_stages`) |
 | `RUN_RELEASE_ENGINEERING` | Release Engineer | WP needs release engineering (only for WPs with `release-engineering` in `active_pipeline_stages`) |
 | `WRITE_DOCS` | Documentation | WP needs documentation |
-| `REWORK` | Developer/Documentation/Release Engineer | Most recent pipeline FAIL (direct self-rework), or downstream pipeline FAIL routed to this agent (downstream-triggered rework — Developer only, see §14.2) |
+| `REWORK` | Any pipeline owner | Most recent pipeline FAIL (direct self-rework), downstream pipeline FAIL routed to this agent (downstream-triggered rework — Developer only, see §14.2), or targeted rework: a pending `rework_requested` naming this agent's stage, set by unblocking a `technical` blocker with `rework_stage` (§21.11, §14.15) |
 | `WAIT_FOR_REWORK` | QA/Security Auditor/Reviewer | Most recent pipeline FAIL AND no upstream re-pass detected (`hasNewUpstreamPassSince` is false); another agent must fix first |
 | `WAIT_FOR_DOWNSTREAM` | Developer | Most recent implementation is PASS, a downstream pipeline (QA/security-audit/code-review) has FAILed, but the downstream agent has not yet re-engaged since the Developer's fix (`hasDownstreamReengagedSince` §14.13 is false). Developer should wait rather than starting redundant rework. See [§21.52](edge-cases.md#2152-developer-downstream-rework-churn-prevention). |
 | `WAIT` | Any | No actionable work available |
@@ -169,7 +171,7 @@ Inactive stages are skipped entirely when not in `active_pipeline_stages` — `r
 | `FINALIZE_WP` | Terminal agent (last-active-stage owner) | Last-active-stage pipeline PASS, all acceptance criteria met, freshness check passed; mark WP as COMPLETE. For default WPs this is Documentation; for verification-only WPs this is Reviewer; etc. (see §6.2.1) |
 | `UPDATE_CRITERIA` | Terminal agent (last-active-stage owner) | Last-active-stage pipeline PASS and freshness check passed, but acceptance criteria not fully met; update criteria, rework, or escalate via BLOCKED with `technical` blocker (§21.24) |
 | `REPAIR_TIMESTAMPS` | PM | Null timestamp detected on a pipeline where `started_at` or `completed_at` should be present; data integrity issue blocking downstream agent progress (see [§21.18](edge-cases.md#2118-null-timestamp-data-integrity)). Recommended (SHOULD) — not all implementations may emit this action. |
-| `REPAIR_ORPHAN_BLOCKED` | PM | WP is BLOCKED with a `dependency` blocker but all dependencies are terminal; inconsistent state from cascade lock gap or interrupted operation (see [§21.20](edge-cases.md#2120-cascade-lock-gap-recovery)). Recommended (SHOULD) — implementations may auto-repair instead. |
+| `REPAIR_ORPHAN_BLOCKED` | PM | WP is BLOCKED with a `dependency` blocker but all dependencies are terminal; inconsistent state from cascade lock gap or interrupted operation (see [§21.20](edge-cases.md#2120-cascade-lock-gap-recovery)). Recommended (SHOULD) — implementations may auto-repair instead (headless: §16.3e). |
 
 ## Appendix C: Error Conditions Summary
 
@@ -203,6 +205,8 @@ Inactive stages are skipped entirely when not in `active_pipeline_stages` — `r
 | Update Status | Pipeline not passed | COMPLETE requires most recent pipeline of WP's last active stage to be PASS (see [§6.2.1](state-machines.md#621-dynamic-complete-guard-helpers)) |
 | Update Status | Wrong agent | Only specific agents for specific transitions (COMPLETE: last-active-stage agent; see [§6.5](state-machines.md#65-agent-guards)) |
 | Update Status | Missing blocker | BLOCKED requires blocked_by object |
+| Update Status | Invalid rework_stage | A `technical` blocker's `rework_stage` is not an active stage, or is not strictly before the latest stage with a pipeline (§21.11, §21.76) |
+| Update Status | Rework pending | COMPLETE refused while `rework_requested` is set (§14.15) |
 | Update Status | Wrong agent (BLOCKED→BLOCKED) | Only PM or current assignee can modify blockers |
 | Detect Project | Not found | No project matches the given path |
 | Detect Project | Ambiguous | Multiple projects match |

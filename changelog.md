@@ -23,6 +23,7 @@ supervisor now handles rework-limited and halted work packages correctly.
 - Orchestrator: Live LLM tests are now gated by default as documented.
 - CI: New Root Scripts Tests job now covers the root-level scripts test suite.
 - Docs: Workflow specification's mutability and operation sections describe the new tool.
+- Docs: Workflow specification v2.10.0 defines headless handling of every PM action.
 - Docs: Updated root, MCP server, and orchestrator documentation accordingly.
 
 ## v2.16.0 - Untracked Name Mapping and CTX Removal

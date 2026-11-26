@@ -114,7 +114,7 @@ function propagateDependencyUnblock(projectPath, completedWpId):
 >
 > The `assigned_to` field is preserved through the block/unblock cycle, so the recommendation engine will still route the WP to the correct agent. The re-claim step is lightweight (single tool call) and provides explicit confirmation of intent.
 
-> **\u26a0 Stuck-agent limitation:** Because `assigned_to` is preserved through the block/unblock cycle, the WP is routed exclusively to the preserved agent after auto-unblock. If that agent is no longer available (session ended, agent crashed), no other pipeline agent can claim the WP without PM override (`claimWorkPackage` §10.1 rejects when `wp.assigned_to` is set and the caller differs). The WP will eventually be surfaced via the PM's `REVIEW_ABANDONED` action ([§14.1.2](recommendations.md#1412-project-manager-action-logic), priority 3b), but this requires the staleness threshold to elapse. Implementations that need faster recovery MAY detect assignment-to-absent-agent conditions (e.g., cross-referencing `assigned_to` with active agent sessions) and proactively unclaim the WP.
+> **⚠ Stuck-agent limitation:** Because `assigned_to` is preserved through the block/unblock cycle, the WP is routed exclusively to the preserved agent after auto-unblock. If that agent is no longer available (session ended, agent crashed), no other pipeline agent can claim the WP without PM override (`claimWorkPackage` §10.1 rejects when `wp.assigned_to` is set and the caller differs). The WP is surfaced by `ROUTE_PIPELINE_AGENT` ([§14.1.2](recommendations.md#1412-project-manager-action-logic) 3d) and by the owning role's own engine, both of which ignore `assigned_to` for IN_PROGRESS WPs; the owner may start its pipeline directly (§11.1.2). Implementations that need faster recovery MAY detect assignment-to-absent-agent conditions (e.g., cross-referencing `assigned_to` with active agent sessions) and route the WP to its owning role immediately.
 
 ### 15.5 Cascade Reblocking (propagateDependencyReblock)
 
@@ -328,9 +328,45 @@ When `getNextAction` returns a `REVIEW_REWORK_LIMIT` recommendation for a WP and
 | Audit | Standard status-change timestamp | Explicit `reason` string written to `root.project_comments` |
 | Initial status | Depends on source status | Dep-aware: `canStartWorkPackage` → READY or BLOCKED |
 
-**Side effects and invariants:** See [§21.1a](edge-cases.md#21a-administrative-reopen-of-cancelled-wps) for the full atomic side-effect list (counter increment, synthesis invalidation, cascade reblock, pipeline history preservation).
+**Side effects and invariants:** See [§21.1a](edge-cases.md#211a-administrative-reopen-of-cancelled-wps) for the full atomic side-effect list (counter increment, synthesis invalidation, cascade reblock, pipeline history preservation).
 
-**Related sections:** [§16.3b](#163b-circuit-breaker-reset) (reset_rework_count — same bypass pattern), [§21.1a](edge-cases.md#21a-administrative-reopen-of-cancelled-wps) (full edge-case specification), [§15.5](dependencies-and-rework.md) (cascade reblock, called post-write to block downstream dependents)
+**Related sections:** [§16.3b](#163b-circuit-breaker-reset) (reset_rework_count — same bypass pattern), [§21.1a](edge-cases.md#211a-administrative-reopen-of-cancelled-wps) (full edge-case specification), [§15.5](dependencies-and-rework.md) (cascade reblock, called post-write to block downstream dependents)
+
+### 16.3e Headless Resolution of PM Review Actions
+
+§16.3c prescribes how an automated (headless) orchestrator resolves `REVIEW_REWORK_LIMIT` without dispatching a PM agent. This section generalises it: a headless orchestrator never dispatches the PM agent for an action that requires judgement and never waits for a human. Every PM action resolves as *automatic* (a prescribed rule applied by the orchestrator as PM surrogate, `agent_role: "Project Manager"`), *delegated* (the PM agent is dispatched for mechanical decomposition) or *fatal* (the run stops with an operator-readable reason; the ledger stays consistent and the run resumes after a human intervenes interactively). The per-action matrix is given below, covering every PM action.
+
+**Why `REVIEW_STALE` and `REVIEW_ABANDONED` need a headless rule.** Both fire on wall-clock age. A run that stops and resumes more than `STALE_PIPELINE_HOURS` later leaves every pipeline that was running at the stop IN_PROGRESS and every between-stage WP idle. Nothing was abandoned; the run was not running. The ledger cannot tell a paused run from a crashed agent. The orchestrator can: on resume it knows that none of its own agents are running.
+
+**Run start or resume (`REVIEW_STALE`).** Before the first routing pass, the orchestrator SHOULD apply the §21.68 recovery to every IN_PROGRESS pipeline: `cancelPipeline` with `auto_cancelled = true`, as Project Manager, with a reason naming the run resume. The sweep does not wait for `STALE_PIPELINE_HOURS`; the §14.8 thresholds are unchanged and remain the rule for interactive runs and for pipelines started within the current run. After the sweep the owning role's engine routes the stage again at no rework cost (§21.27).
+
+**`REVIEW_ABANDONED` is fatal.** With the `hasPendingRoleAction` guard (§14.14) the action fires only when the ledger is inconsistent. The orchestrator logs WP ID, `assigned_to`, `idle_hours` and `integrity_reason`, writes a project comment, and stops the run. It does not unclaim or cancel: the WP's history is the evidence an operator needs, and repair (§12.3c) is a human decision. Note that a PM-claimed or null-assigned IN_PROGRESS WP (§21.39, §21.49) is **not** this case — it is routed by `ROUTE_PIPELINE_AGENT`, which ignores `assigned_to`.
+
+**Dispatch-progress limit (`MAX_DISPATCHES_WITHOUT_PROGRESS`, default 3).** An idle WP that *is* routable is not abandoned, but the agent it routes to may repeatedly fail to make progress (crash before `begin_work`, return without starting a pipeline). The ledger cannot detect this. Orchestrators MUST count, per run and per WP, consecutive dispatches after which the WP's progress signature is unchanged, and treat the WP as halted when the count reaches `MAX_DISPATCHES_WITHOUT_PROGRESS`. The progress signature is the set of (pipeline ID, status) pairs of the WP's non-auto-cancelled pipelines, together with `wp.rework_requested` and the WP status; a dispatch that starts or completes a pipeline, changes the WP status, or clears a rework request therefore resets the count. The constant is defined here as a spec default; orchestrators MAY make it configurable, as with `MAX_REWORK_COUNT`. Halted WPs are handled as in the §16.3c "Halted WPs and synthesis" note: cancelled with a project comment before `completeSynthesis`. This is the headless counterpart of §21.68's crash-recovery cap.
+
+**Per-action matrix.**
+
+| PM action (§14.1.2) | Headless outcome | Rule |
+| --- | --- | --- |
+| `UNBLOCK_WP`, blocker `decision` or `external` | Fatal | The blocker names a decision only a human can take. Log the WP and blocker, write a project comment, stop the run. Do not cancel the WP: the human resolves the blocker interactively and resumes. |
+| `UNBLOCK_WP`, blocker `technical` **with** `rework_stage` | Automatic | Transition BLOCKED → IN_PROGRESS as PM surrogate. The transition sets `rework_requested` and appends a handoff note (§6.2); the owning role's engine and `ROUTE_PIPELINE_AGENT` then route the rework (§14.14), and the rework count is incremented once when the targeted pipeline starts (§11.2). Bounded by `MAX_DISPATCHES_WITHOUT_PROGRESS` and by `REVIEW_REWORK_LIMIT` (§16.3c). |
+| `UNBLOCK_WP`, blocker `technical` **without** `rework_stage` | Fatal | An untargeted technical blocker is an investigation, not a routing instruction; after unblock no role engine would surface the work (§21.43). Log, comment, stop. |
+| `REVIEW_REWORK_LIMIT` | Automatic | §16.3c: cancel, comment, re-query. |
+| `REVIEW_STALE` | Automatic | §21.68 sweep on run start or resume; never dispatched. |
+| `REVIEW_ABANDONED` | Fatal | Ledger-integrity failure (§14.14 invariant). Log, comment, stop; no unclaim, no cancel. |
+| `REPAIR_ORPHAN_BLOCKED` | Automatic | Transition to READY as PM surrogate; it is the idempotent completion of §15.4 (§21.20). Log it. |
+| `ROUTE_PIPELINE_AGENT` | Automatic | Dispatch the named agent (already the orchestrator's normal routing), subject to `MAX_DISPATCHES_WITHOUT_PROGRESS`. |
+| `REPAIR_TIMESTAMPS` (optional, §21.18) | Fatal | Data repair is a human decision; log, comment, stop. |
+| `CREATE_WORK_PACKAGES` | Delegated | Dispatch the PM agent: plan decomposition is its one genuine capability. |
+| `WAIT` | — | Proceed to the next role. |
+
+> **Why fatal outcomes are not cancellations:** cancelling converts a missing decision into a silently dropped deliverable that only surfaces in the synthesis report. Stopping the run keeps the WP and its history intact, costs one human interaction, and is recoverable without §16.3d. Orchestrators MAY expose a configuration that cancels instead (for fully unattended batch use), but the default is to stop.
+
+**Synthesis precondition.** As in §16.3c: every WP must be terminal before `completeSynthesis`; a WP left IN_PROGRESS or BLOCKED by any of the paths above still counts as pending, and a fatal outcome ends the run before synthesis.
+
+**Interactive runs.** Nothing in this section changes interactive behaviour. A human PM receiving `REVIEW_STALE` or `REVIEW_ABANDONED` follows §21.19 and §21.40.
+
+**Related sections:** §16.3c, §16.3d, §14.1.2, §14.14, §21.18, §21.19, §21.39, §21.40, §21.43, §21.49, §21.68, §21.76, §19.1.
 
 ### 16.4 Rework Flow
 

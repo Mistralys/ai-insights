@@ -77,6 +77,7 @@ WorkPackageDetail {
   active_pipeline_stages:  PipelineType[]?          // Optional; defaults to DEFAULT_PIPELINE_STAGES when absent
   status_changed_at:       timestamp?              // Updated on every status transition (see §14.12)
   handoff_notes:           HandoffNote[]?
+  rework_requested:        PipelineType?            // Set by BLOCKED → IN_PROGRESS from blocked_by.rework_stage (§6.2); cleared when a pipeline of that type starts (§11.1) and on every transition to READY (§6.2)
   pipelines:               Pipeline[]
 }
 ```
@@ -122,9 +123,12 @@ Blocker {
   type:                  BlockerType
   description:           string
   blocking_work_package: string?
+  rework_stage:          PipelineType?   // `technical` only: the active stage that owns the fix (e.g. "implementation")
 }
 
 BlockerType = "dependency" | "decision" | "external" | "technical"
+
+> **`rework_stage`** is valid only for `type: "technical"` and is validated on every → BLOCKED transition per [§21.11](edge-cases.md#2111-transition-to-blocked-requires-blocker) (the validation rule is specified there as part of this v2.10.0 amendment). `WorkPackageDetail.rework_requested` (§3.3) carries the resulting routing instruction. Both fields are optional and absent on existing ledgers, so no migration is required.
 
 ReworkCounts {
   implementation:       integer?    // Default: 0

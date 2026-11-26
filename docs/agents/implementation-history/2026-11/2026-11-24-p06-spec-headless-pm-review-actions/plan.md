@@ -12,12 +12,13 @@
 - **Insights applied:**
   - `5e041ed3-…` (persist the state a refusal implies) supports keeping `rework_requested` on a refused start.
   - `5571cd45-…` (consecutive, not cumulative, failure counters) matches the `MAX_DISPATCHES_WITHOUT_PROGRESS` definition.
-  - `53454e24-…` sets the `.context/` regeneration command.
+  - `53454e24-…` (regenerate `.context/` with `ctx-generate`) no longer applies: upstream removed CTX generation (root v2.16.0, merged 2026-11-24). See Knowledge Base Reconciliation.
 
 ## Knowledge Base Reconciliation
 
 | Insight ID | Title | What the plan overtakes | Executed by |
 |------------|-------|-------------------------|-------------|
+| 53454e24-4329-4946-ab9f-3b94cd682f17 | Regenerate `.context/` with `node scripts/cli.js ctx-generate` after editing covered sources | Upstream removed CTX generation (root v2.16.0 "Untracked Name Mapping and CTX Removal"): `scripts/lib/ctx-generate.js`, `mcp-server/module-context.yaml` and the `.context/` directory no longer exist, so the command and the artefacts it names are gone. Not caused by this plan, but found while re-verifying it. | Ledger Knowledge Curator v1.4.2 (Targeted Reconciliation) |
 | 1334b750-0b17-4424-90e9-4cf1f8b26784 | orchestrator/src/supervisor.py: widen cancelled-ID tracking scope without renaming _handle_rework_limit — P05 depends on the name | Its reason, "P05 depends on the name", no longer holds: P05 is retired, and this amendment replaces the P05 design with the §16.3e matrix. The underlying caution (check in-flight plans before renaming supervisor functions) still applies, but no plan currently depends on `_handle_rework_limit`. | Ledger Knowledge Curator v1.4.2 (Targeted Reconciliation) |
 
 ## Summary
@@ -54,7 +55,7 @@ The workflow specification in `mcp-server/docs/agents/workflow-specification/` i
 - `walkthrough.md` — Appendices A (constants), B (actions), C (errors)
 - `README.md` — version, changelog, TOC per document, Quick Section Reference per top-level §
 
-`shared/workflow-manifest.json` carries `spec_version`, and `mcp-server/tests/utils/workflow-manifest.test.ts` asserts that it matches the README `**Version:**` line. `.context/mcp-server/workflow-spec-*.md` are generated from the spec directory.
+`shared/workflow-manifest.json` carries `spec_version`, and `mcp-server/tests/utils/workflow-manifest.test.ts` asserts that it matches the README `**Version:**` line. No generated artefact is derived from the spec directory: the former `.context/` CTX output was removed upstream (root v2.16.0).
 
 ## Approach / Architecture
 
@@ -95,7 +96,7 @@ The amendment brief's proposed text blocks are used verbatim where they are fina
 - **§21.40 and §21.43 are retitled** as the brief proposes (design review, Decision 10, Challenge — accepted):
   - §21.40 becomes "Abandoned WP Detection (No Derivable Next Actor)".
   - §21.43 becomes "Post-Technical-Blocker Unblock Routing (Untargeted Blockers)".
-  - A repository-wide search found exactly two inbound links, both in `edge-cases.md` (L214, L746), plus their regenerated `.context/` copies. No source, test, persona or manifest file links to either anchor. Step 6 repairs both links in the same edit, and the Test Plan's anchor sweep is the gate.
+  - A repository-wide search found exactly two inbound links, both in `edge-cases.md` (L214, L746), . No source, test, persona or manifest file links to either anchor. Step 6 repairs both links in the same edit, and the Test Plan's anchor sweep is the gate.
   - The brief's "preserve existing cross-reference anchors" constraint is read as "every existing cross-reference keeps resolving". The brief itself proposes both retitles, so it cannot mean the anchor strings are frozen.
   - The v2.10.0 changelog entry names both retitles and their new anchors, for any reader holding an old link.
 - **Departures from the amendment brief:**
@@ -272,9 +273,8 @@ The amendment brief's proposed text blocks are used verbatim where they are fina
    - Run the checks in two groups and report them separately in the pipeline summary:
      - **Changes 1–4** (abandoned detection, headless matrix, edge-case remedies, owner-continues): AC-01 to AC-07.
      - **Change 5** (targeted technical blockers): AC-08 to AC-12 and AC-19, including a side-by-side read of every §14.15 citation site.
-     - The shared checks (anchors, appendices, version, changelogs, language, `.context/`) follow both groups.
-   - Regenerate generated context with `node scripts/cli.js ctx-generate`, then confirm `node scripts/cli.js ctx-generate --check` exits 0. Any `.context/` file outside the three listed in Required Components that the regeneration touched is drift: it is not counted toward AC-17, and reverting it by path is left to the Git Committer after the run, so `--check` runs against the full regenerated set.
-   - Commit handling of `.context/` follows the Git Committer's generated-artefact policy and is not part of this step.
+     - The shared checks (anchors, appendices, version, changelogs, language) follow both groups.
+   - Run the checks that `docs/agents/project-manifest/development-commands.md` → Verification by Change Type lists for this change: the `shared/workflow-manifest.json` row (`node scripts/validate-workflow-manifest.js`; `npm run check:roles` and `npm test` in `mcp-server/`) and the changelog row (`node scripts/check-version-sync.js`). The persona build that the manifest row also names is not needed: it validates persona `role` values against `roles`, which this plan leaves unchanged. The spec files themselves fall under "Manifest or documentation only" (no build).
 
 ## Dependencies
 
@@ -301,7 +301,6 @@ The amendment brief's proposed text blocks are used verbatim where they are fina
 - `mcp-server/docs/agents/workflow-specification/README.md` (modified)
 - `shared/workflow-manifest.json` (modified, `spec_version` only)
 - `mcp-server/changelog.md`, `changelog.md` (modified)
-- `.context/mcp-server/workflow-spec-state.md`, `workflow-spec-operations.md`, `workflow-spec-edge-cases.md` (regenerated)
 
 ## Assumptions
 
@@ -334,7 +333,7 @@ The amendment brief's proposed text blocks are used verbatim where they are fina
 | # | Action | When | Why an agent cannot do it |
 |---|--------|------|---------------------------|
 | 1 | Retire the `docs/agents/plans/2026-10-06-p05-headless-pm-review-actions/` folder (delete or archive it; it has uncommitted edits) | After the run | The folder is the user's planning artefact, and retiring it is the user's decision. |
-| 2 | Commit the spec, manifest, changelog and regenerated `.context/` changes per the generated-artefact policy (Git Committer). On a feature branch (currently `feature-pipeline-adjustments`), root `AGENTS.md` row "CTX context output changed" makes all `.context/` output drift that stays out of the commit; the Git Committer is the authority and decides. | After the run | Agents in this workflow do not run Git write commands. |
+| 2 | Commit the spec, manifest and changelog changes (Git Committer). | After the run | Agents in this workflow do not run Git write commands. |
 | 3 | Commission the implementation follow-up plan(s) from the Deferred Items table | After the run | Starting a new planning cycle is the user's call. |
 
 ## Acceptance Criteria
@@ -355,8 +354,8 @@ The amendment brief's proposed text blocks are used verbatim where they are fina
 - AC-14: Appendix B has a `ROUTE_PIPELINE_AGENT` row and the updated `REVIEW_ABANDONED`, `REWORK` and headless-pointer rows. Appendix C has the `Invalid rework_stage` and `Rework pending` rows.
 - AC-15: README `**Version:**` reads 2.10.0. The changelog entry lists every touched section and both new fields, names the §21.40 and §21.43 retitles, and states that no migration is needed. TOC and Quick Section Reference are unchanged. `shared/workflow-manifest.json` `spec_version` is `"2.10.0"`, and no other manifest field changed.
 - AC-16: `mcp-server/changelog.md` and root `changelog.md` WIP entries each carry one house-style `Docs:` bullet for the amendment.
-- AC-17: No file outside the Required Components list was changed, and normative text contains no TypeScript or Python symbols. Excluded from this check: the plan folder itself, and any other `.context/` file touched by the full regeneration in step 9 (drift, not counted; the Git Committer reverts it by path after the run).
-- AC-18: `.context/` is regenerated and `node scripts/cli.js ctx-generate --check` exits 0 in the working tree. Whether the regenerated `.context/` files are committed is not part of this criterion.
+- AC-17: No file outside the Required Components list was changed, and normative text contains no TypeScript or Python symbols. Excluded from this check: the plan folder itself.
+- AC-18: The Verification by Change Type checks for a `shared/workflow-manifest.json` and changelog change pass: `node scripts/validate-workflow-manifest.js`, `npm run check:roles` and `npm test` in `mcp-server/`, and `node scripts/check-version-sync.js` all exit 0.
 - AC-19: §14.15 `targetedReworkAgent` exists after §14.14 in the `### 14.N \`name\` Algorithm` style, returns `PIPELINE_AGENT_MAP[wp.rework_requested]` or null, carries a "Used by" line, and is cited from §13.1 step 2b, §14.1.2 3d, the six role engines, §14.5/§14.5a and §14.14.
 
 ## Testing Strategy
@@ -365,9 +364,9 @@ The plan changes no code, so verification is consistency checking of the specifi
 
 ## Test Plan
 
-- `node scripts/validate-workflow-manifest.js` — exits 0 with `spec_version` 2.10.0 — AC-15
+- `node scripts/validate-workflow-manifest.js` — exits 0 with `spec_version` 2.10.0 — AC-15, AC-18
 - `cd mcp-server && npx vitest run tests/utils/workflow-manifest.test.ts` — `SPEC_VERSION matches manifest spec_version` and `manifest spec_version matches the workflow specification README Version line` pass — AC-15
-- `git diff --stat -- mcp-server/docs/agents/workflow-specification shared mcp-server/changelog.md changelog.md .context/mcp-server` — only the Required Components paths changed; any other `.context/` file in the output is regeneration drift and not counted; the plan folder is out of the check — AC-15, AC-17
+- `git status --short` — only the Required Components paths changed; the plan folder is out of the check — AC-15, AC-17
 - Anchor sweep (throwaway script in the session scratch directory): extract every `](file.md#anchor)` and `](#anchor)` link under `mcp-server/docs/agents/workflow-specification/`, slugify every heading, and report unresolved links. The expected result is zero — AC-13
 - `grep -n "^### 21.40\|^### 21.43" edge-cases.md` — the headings read "Abandoned WP Detection (No Derivable Next Actor)" and "Post-Technical-Blocker Unblock Routing (Untargeted Blockers)" — AC-13
 - `grep -rn "2140-abandoned-wp-detection-claimed-but-no-pipeline\|2143-post-technical-blocker-unblock-routing)" mcp-server/docs/agents/workflow-specification/` — no matches (old anchors gone); the L214 and L746 links use the new anchors — AC-13
@@ -385,7 +384,8 @@ The plan changes no code, so verification is consistency checking of the specifi
 - Language-agnostic check — `git diff -U0 -- mcp-server/docs/agents/workflow-specification | grep '^+' | grep -nE '\.ts\b|\.py\b|\bdef |=>|\bconst |self\.'` — no matches in added lines — AC-17
 - §21.40 / §21.43 / §21.49 / §15.4 / §11.1.2 read-through — the wording matches the brief's resolved positions — AC-06, AC-07, AC-12
 - Changelog line-length check — every new changelog line in `mcp-server/changelog.md` and `changelog.md` is ≤ 100 characters after unwrapping — AC-16
-- `node scripts/cli.js ctx-generate --check` — exits 0 after regeneration — AC-18
+- `cd mcp-server && npm run check:roles && npm test` — both exit 0 — AC-18
+- `node scripts/check-version-sync.js` — exits 0 — AC-16, AC-18
 - Appendix review — `ROUTE_PIPELINE_AGENT`, `REVIEW_ABANDONED`, `REWORK`, `Invalid rework_stage`, `Rework pending`, and `MAX_DISPATCHES_WITHOUT_PROGRESS` rows present; the last carries the spec-only note — AC-05, AC-14
 - README changelog review — the v2.10.0 entry lists §14.15 and names both retitles with their new anchors — AC-15
 - §14.1.2 pseudocode review — the 3b block follows the 3d block, contains the guard, and returns `integrity_reason` — AC-01, AC-02
@@ -397,7 +397,6 @@ The plan changes no code, so verification is consistency checking of the specifi
 - `shared/workflow-manifest.json` — `spec_version` (step 8; required by the spec README "Machine-Readable Vocabulary" and the parity test)
 - `mcp-server/changelog.md` — `Docs:` bullet in the v2.14.0 WIP entry (root `AGENTS.md` Changelog Convention, module first)
 - `changelog.md` — `Docs:` bullet in the v2.17.0 WIP entry (root summarises modules)
-- `.context/mcp-server/workflow-spec-state.md`, `workflow-spec-operations.md`, `workflow-spec-edge-cases.md` — regenerated via `node scripts/cli.js ctx-generate` (insight `53454e24-…`; sources in `mcp-server/module-context.yaml` L162–L205)
 - `mcp-server/docs/agents/project-manifest/constraints-workflow.md` — **deliberately not updated in this plan** (Compliance Rule 6); carried in Deferred Items
 
 ## Deferred Items
@@ -422,11 +421,10 @@ The plan changes no code, so verification is consistency checking of the specifi
 | **The six role engines diverge in wording or placement of the new priority** | The predicate lives once in §14.15, and each engine carries only a one-line citation with one placement rule (step 3). The §14.15 grep in the Test Plan enumerates every citation site, and code review checks them side by side. |
 | **3d and step 2b drift apart** | Both cite §14.15 for the targeted branch (steps 3 and 4), and §21.70 states that the guards are identical. Code review compares both blocks. |
 | **Implementations apply the §21.11 ordering rule after auto-cancel** | §21.11 states the rule as ordered pseudocode with the snapshot step first, and a worked example shows the wrong result of the other order (AC-08). |
-| **Anchor breakage from new or retitled headings** | Only §21.40 and §21.43 are retitled; their two inbound links are repaired in the same step, and no other repository file links to them (verified). A scripted anchor sweep plus an old-anchor grep covers every link in the directory (AC-13). `.context/` copies are regenerated in step 9. |
+| **Anchor breakage from new or retitled headings** | Only §21.40 and §21.43 are retitled; their two inbound links are repaired in the same step, and no other repository file links to them (verified). A scripted anchor sweep plus an old-anchor grep covers every link in the directory (AC-13). |
 | **The spec documents behaviour the server does not have, and agents act on it** | Compliance Rule 2 already makes the spec authoritative. The changelog entry states that implementation follows. The project manifest is left describing current code until the implementation plan. |
 | **A WP blocked by an interactive agent at the rework limit with an untargeted `technical` blocker becomes fatal in a headless run (priority 1 `UNBLOCK_WP` precedes priority 2)** | Fatal is the safe outcome: nothing is cancelled and the run resumes after a human acts. This is recorded here for the implementation plan, which may route such WPs to the §16.3c rule if it proves common. |
 | **The Version-line parity test fails if the README and manifest are bumped in different steps** | Both are bumped in step 8, and the test runs in step 9. |
-| **Generated `.context/` drift on the feature branch is committed incorrectly** | The plan regenerates only. Committing is a human action that follows the Git Committer policy. |
 
 ## Recommended Workflow
 - **Workflow:** ledger

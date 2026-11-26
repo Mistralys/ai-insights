@@ -253,6 +253,8 @@ Maps pipeline type to the agent responsible for fixing failures. Used for handof
 | `release-engineering` | Release Engineer (self-rework) |
 | `documentation` | Documentation (self-rework) |
 
+> **`rework_stage` is the sanctioned backward jump.** The map routes a FAIL of a stage to the agent that fixes it; it cannot express "redo an earlier stage" for a WP whose latest pipelines all PASSed (for example a `technical` blocker raised by Documentation or the Release Engineer). That jump is carried by `blocked_by.rework_stage` and the resulting `rework_requested` (§6.2, §14.15) and does not change `FAIL_ROUTING_MAP`, which is unchanged.
+
 #### 9.3.1 FAIL Routing Fallback
 
 When the standard FAIL target's owned pipeline stage is **not active** in the WP's `active_pipeline_stages`, the routing falls back to the agent owning the WP's **first active stage**:
@@ -279,7 +281,7 @@ Since [§9b.2 Rule 5](operations.md#9b2-active-pipeline-stages-validation) (fail
 > - **Security Auditor (`security-audit`)** failures route to Developer because security issues are typically code-level fixes, consistent with the QA and code-review failure routing pattern.
 > - **Release Engineer (`release-engineering`)** failures are self-rework because release issues (versioning, packaging, changelog) are within the Release Engineer's own domain, consistent with the Documentation self-rework pattern.
 >
-> **Escalation path:** If a release-engineering pipeline FAIL is caused by underlying code issues (not release/packaging quality), the Release Engineer should set the WP to BLOCKED with a `technical` blocker. This follows the same escalation pattern as Documentation failures ([§21.24](edge-cases.md#2124-documentation-fail-escalation)).
+> **Escalation path:** If a release-engineering pipeline FAIL is caused by underlying code issues (not release/packaging quality), the Release Engineer should set the WP to BLOCKED with a `technical` blocker, and SHOULD set `rework_stage` on it to the stage that must be redone so the unblock routes automatically (§14.15). This follows the same escalation pattern as Documentation failures ([§21.24](edge-cases.md#2124-documentation-fail-escalation)).
 
 ### 9.4 AGENT_PIPELINE_MAP (Inverse)
 

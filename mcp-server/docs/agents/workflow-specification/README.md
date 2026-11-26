@@ -2,12 +2,21 @@
 
 > **Purpose:** This document is the **authoritative specification** of the 9-agent dynamic pipeline workflow. It defines all state machines, handoff logic, pipeline orchestration, edge cases, and invariants. Implementation code (TypeScript MCP server, Python orchestrator) and tests are **validated against this specification**. It also serves as a language-agnostic reference for porting the workflow logic to additional runtimes.
 
-**Version:** 2.9.0
-**Date:** 2026-10-16
+**Version:** 2.10.0
+**Date:** 2026-11-24
 
 ---
 
 ## Changelog
+
+### v2.10.0 - Abandoned-WP Detection Narrowed to Integrity Failures; Headless Resolution of PM Actions; Targeted Technical Blockers
+
+- **Abandoned-WP detection narrowed (§3.3, §3.5, §6.2, §9.3, §11.1, §21.11, §21.18, §21.19, §21.24, §21.39, §21.40, §21.48, §21.56, §21.70, §21.74):** `ABANDONED_WP` now fires only on integrity failures, where no next actor can be derived. A claimed WP without a pipeline is no longer treated as abandoned. The §21.40 section is retitled "Abandoned WP Detection (No Derivable Next Actor)"; its new anchor is `#2140-abandoned-wp-detection-no-derivable-next-actor`.
+- **Headless resolution of PM actions (new §16.3e, §14.1.2, §14.9, §15.4, §11.1.2, §21.49, Appendix B):** Every PM-emitted action now has a prescribed headless outcome in a single matrix in [§16.3e](dependencies-and-rework.md#163e-headless-resolution-of-pm-review-actions), including the bound `MAX_DISPATCHES_WITHOUT_PROGRESS` (Appendix A).
+- **Targeted technical blockers (new §14.14, new §14.15, §13.1, §14.1.2, §14.2, §14.3, §14.4, §14.5, §14.5a, §14.5b, §14.5c, §21.43):** `hasPendingRoleAction` and `targetedReworkAgent` route a targeted technical blocker to the agent named by `rework_requested` without a PM decision. The §21.43 section is retitled "Post-Technical-Blocker Unblock Routing (Untargeted Blockers)"; its new anchor is `#2143-post-technical-blocker-unblock-routing-untargeted-blockers`.
+- **New optional fields (§3.3, §3.5, Appendix C; Appendices A and B updated):** `Blocker.rework_stage` names the stage that owns the fix of a `technical` blocker (validated per §21.11, new §21.76); `WorkPackageDetail.rework_requested` carries it to the owning role after unblock.
+- **Migration:** None needed. Spec text only; no stored data, tool schema, or role definition changes.
+- **`shared/workflow-manifest.json` `spec_version`** bumped to `2.10.0` to match.
 
 ### v2.9.0 - Mid-Flight Pipeline Stage Adjustment
 

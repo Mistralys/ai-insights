@@ -102,7 +102,7 @@ return WAIT                      (no actionable work for QA)
 >
 > **Mixed-routing forward progress (v2.5.1):** When multiple ready WPs route to different next agents (e.g., WP-A → Security Auditor, WP-B → Reviewer due to different `active_pipeline_stages`), the handoff returns the first ready WP's `READY_FOR_*` status rather than `WAIT`. This is safe because `getNextAction` is role-scoped — dispatching Security Auditor does not cause that agent to claim WP-B (which needs Reviewer). WP-B is picked up on the next handoff cycle when the Reviewer's own handoff or `findNextReadyDispatch` fires. Prior to v2.5.1, the implementation returned `WAIT` in this scenario as a conservative safety guard, causing IDE stalls in mixed-stage projects.
 >
-> **Implementation note (hardcoded upstream):** The QA handoff implementation passes `'implementation'` as a hardcoded string to `hasNewUpstreamPassSince` — it does not call `resolvePrerequisite('qa', wp.active_pipeline_stages)`. For first-active-stage compositions (e.g., `active_pipeline_stages: ["qa", "code-review"]`), this means the re-engagement check always looks for an `implementation` PASS. If no `implementation` pipeline exists, `hasNewUpstreamPassSince` returns `false` and the check does not fire — which is the correct conservative behavior. This makes the handoff **immune to the null-prerequisite loop** ([§21.66](edge-cases.md#2166-first-active-stage-re-engagement-loop)): unlike `workflow-next-action.ts`, the implementation never collapses `null → true`. The tradeoff is that the re-engagement check is non-adaptive for unusual compositions where the conceptual upstream is not `implementation`. This is an intentional simplification — the hardcoded approach fails gracefully (returns `false`, falls through) rather than risking an infinite routing loop.
+> **Implementation note (hardcoded upstream):** The QA handoff implementation passes `'implementation'` as a hardcoded string to `hasNewUpstreamPassSince` — it does not call `resolvePrerequisite('qa', wp.active_pipeline_stages)`. For first-active-stage compositions (e.g., `active_pipeline_stages: ["qa", "code-review"]`), this means the re-engagement check always looks for an `implementation` PASS. If no `implementation` pipeline exists, `hasNewUpstreamPassSince` returns `false` and the check does not fire — which is the correct conservative behavior. This makes the handoff **immune to the null-prerequisite loop** ([§21.66](edge-cases.md#2166-first-active-stage-re-engagement-loop-legacy-chains-only--see-2172)): unlike `workflow-next-action.ts`, the implementation never collapses `null → true`. The tradeoff is that the re-engagement check is non-adaptive for unusual compositions where the conceptual upstream is not `implementation`. This is an intentional simplification — the hardcoded approach fails gracefully (returns `false`, falls through) rather than risking an infinite routing loop.
 
 #### Reviewer Handoff
 
@@ -153,7 +153,7 @@ return WAIT                      (no actionable work for Reviewer)
 >
 > **Mixed-routing forward progress (v2.5.1):** Same semantics as the QA handoff — when ready WPs route to different next agents (e.g., WP-A → Release Engineer, WP-B → Documentation), the handoff returns the first ready WP's `READY_FOR_*` status. See the QA handoff mixed-routing note for the full rationale.
 >
-> **Dynamic upstream (v2.0.0):** The re-engagement check uses `resolvePrerequisite("code-review", wp.active_pipeline_stages)` to determine the effective upstream — `"security-audit"` when the WP includes the optional security-audit stage, `"qa"` otherwise, or `null` for first-active-stage compositions. When `resolvePrerequisite` returns `null` (code-review is the first active stage), the re-engagement check is skipped entirely — there is no upstream to re-engage from, consistent with the [§21.66 null-prerequisite rule](edge-cases.md#2166-first-active-stage-re-engagement-loop). Similarly, the next-stage routing uses `resolveNextAgent` to determine whether PASS code-review flows to Release Engineer or Documentation.
+> **Dynamic upstream (v2.0.0):** The re-engagement check uses `resolvePrerequisite("code-review", wp.active_pipeline_stages)` to determine the effective upstream — `"security-audit"` when the WP includes the optional security-audit stage, `"qa"` otherwise, or `null` for first-active-stage compositions. When `resolvePrerequisite` returns `null` (code-review is the first active stage), the re-engagement check is skipped entirely — there is no upstream to re-engage from, consistent with the [§21.66 null-prerequisite rule](edge-cases.md#2166-first-active-stage-re-engagement-loop-legacy-chains-only--see-2172). Similarly, the next-stage routing uses `resolveNextAgent` to determine whether PASS code-review flows to Release Engineer or Documentation.
 
 #### Security Auditor Handoff
 
@@ -224,7 +224,7 @@ if dispatch is not null:
 return WAIT
 ```
 
-> **Self-rework pattern:** Release Engineer follows the same self-rework pattern as Documentation — release-engineering FAIL routes to Release Engineer itself (§9.3). Escalation for code-level issues uses the BLOCKED mechanism with a `technical` blocker, identical to the Documentation escalation path (§21.24).
+> **Self-rework pattern:** Release Engineer follows the same self-rework pattern as Documentation — release-engineering FAIL routes to Release Engineer itself (§9.3). Escalation for code-level issues uses the BLOCKED mechanism with a `technical` blocker (which SHOULD set `rework_stage` to the stage that must be redone, §14.15), identical to the Documentation escalation path (§21.24).
 
 > **Upstream catch-all removed (v2.0.0):** Prior versions included a catch-all `READY_FOR_DEVELOPER` for WPs awaiting earlier pipeline stages. This was removed because the Release Engineer cannot accurately dispatch to the correct upstream agent — a WP awaiting `code-review` would be misrouted to Developer instead of Reviewer, causing the auto-handoff chain to terminate at Developer → WAIT. The orchestrator's hub-and-spoke polling (or the supervisor) is responsible for routing WPs to the correct upstream agent.
 
@@ -307,6 +307,10 @@ for each WP with status == "READY":
 // Step 2b: IN_PROGRESS WPs needing next pipeline stage
 for each non-terminal, non-dependency-blocked WP with status == "IN_PROGRESS":
   activeStages = wp.active_pipeline_stages ?? DEFAULT_PIPELINE_STAGES
+  // Targeted rework first (§14.15); kept in sync with §14.1.2 priority 3d and §21.70
+  targetedAgent = targetedReworkAgent(wp)
+  if targetedAgent is not null:
+    return readyStatusForAgent(targetedAgent)
   for each stage in getOrderedActiveStages(activeStages):
     if stage has a PASS pipeline (most recent non-auto-cancelled):
       continue  // done, check next stage
@@ -379,7 +383,7 @@ function findNextReadyDispatch(currentRole):
 
 > **Design note — PM pipeline blindness (v2.4.3):** Prior to v2.4.3, the PM handoff only examined WP-level statuses (READY, BLOCKED, COMPLETE, IN_PROGRESS). When all WPs were IN_PROGRESS and a pipeline stage completed (e.g., implementation PASS), the PM saw "in-flight work" and returned WAIT — even though the next pipeline agent (e.g., QA) needed to be engaged. This left auto-handoff with no target to dispatch to, stalling the pipeline chain. Step 2b closes this gap by examining pipeline states within each IN_PROGRESS WP, matching the approach used by all other pipeline agents' handoff functions. Step 2b fires only when step 2 (READY WPs) does not match, preserving the existing priority: READY WPs are always routed first.
 
-> **Design note — freshly-claimed WP coverage (v2.4.3):** Step 2b intentionally covers freshly-claimed IN_PROGRESS WPs with zero pipelines. When no pipelines exist yet, the first active stage has no PASS, no FAIL, and no IN_PROGRESS — so the algorithm routes to `PIPELINE_AGENT_MAP[firstActiveStage(wp)]`. This is correct: the WP was claimed but the owning agent has not yet called `startPipeline`. The REVIEW_ABANDONED priority (§14.1.2 priority 3b) separately handles the case where a claimed WP remains idle beyond the staleness grace period — step 2b provides immediate routing so that the auto-handoff chain does not stall while waiting for the staleness threshold to expire.
+> **Design note — freshly-claimed WP coverage (v2.4.3):** Step 2b intentionally covers freshly-claimed IN_PROGRESS WPs with zero pipelines. When no pipelines exist yet, the first active stage has no PASS, no FAIL, and no IN_PROGRESS — so the algorithm routes to `PIPELINE_AGENT_MAP[firstActiveStage(wp)]`. This is correct: the WP was claimed but the owning agent has not yet called `startPipeline`. The staleness threshold (`STALE_PIPELINE_HOURS`) now governs only the defensive `REVIEW_ABANDONED` (§14.1.2 priority 3b), which signals a ledger-integrity failure rather than idleness; routing ignores `assigned_to` and the threshold entirely — step 2b provides immediate routing so that the auto-handoff chain does not stall on an idle but routable WP.
 
 ### 13.2 Handoff Evaluation Order
 

@@ -27,6 +27,7 @@ a headless run can act on it.
 - Docs: Workflow specification's mutability and operation sections describe the new tool and
   the rework-limit handling; it no longer asserts that the stage list is immutable.
 - Docs: Manifest and agent guide describe the registry, shared guard helper, and new tool.
+- Docs: Workflow specification v2.10.0 defines headless handling of every PM action.
 
 ## v2.13.0 - Name Mapping Tolerance and Setup Repair
 
