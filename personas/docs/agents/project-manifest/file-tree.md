@@ -123,6 +123,7 @@ personas/
         ├── no-release-cycles.md
         ├── no-stale-counts.md
         ├── outcome-summary-crafting-guide.md
+        ├── plan-review-milestones.md
         ├── planner-core-rules.md
         ├── planner-operating-modes.md
         ├── planner-output-template.md
@@ -134,6 +135,7 @@ personas/
         ├── release-history-archiving.md
         ├── research-brief-protocol.md
         ├── research-brief-reference.md
+        ├── stub-plan-marker.md
         ├── summary-crafting-guide.md
         ├── title-crafting-guide.md
         └── wip-changelog-version.md

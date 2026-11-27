@@ -67,6 +67,8 @@ This audit runs in parallel with the Plan Architect Reviewer's design review, an
 
 The two reviews are independent so that neither biases the other — `design-review.md` is not read even when it already exists.
 
+{{> plan-review-milestones}}
+
 {{> research-brief-protocol}}
 
 ## Operational Protocol — Audit Phases
@@ -288,6 +290,8 @@ Before submitting the audit report, verify:
 - [ ] No finding crosses into the Plan Architect Reviewer's territory or uses its vocabulary (see Scope Boundaries).
 - [ ] Judgment-based findings are explicitly labeled as judgments, not stated as facts.
 - [ ] `plan.md` is unmodified — including its `## Plan Audit Cycles` counter.
+- [ ] No finding treats work that the `## Milestones` table assigns to another milestone as a gap in this plan.
+- [ ] Where the Summary names an integrated synthesis, every step that names it was verified in full, whatever the Differential Summary said.
 
 ## Workflow
 

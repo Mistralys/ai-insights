@@ -1,5 +1,15 @@
 # Personas Changelog
 
+## v3.41.0 - **WIP; UNRELEASED**
+
+- Ledger, Standalone: Planner splits requests over 14 WPs into milestones, MS01 planned in full.
+- Ledger, Standalone: Planner integrates a synthesis' follow-ups into a named plan.
+- Ledger, Standalone: Planner gains a Stub Finalization mode and keeps milestone numbers stable.
+- Ledger, Standalone: stub plans carry a marker that tells every other agent not to act on them.
+- Ledger, Ledger-Support: PM and Orchestrator Runner stop on a stub plan before starting a run.
+- Ledger, Standalone: milestone plans name siblings by date-free plan name; no link rewrites.
+- Standalone: plan reviewers treat other milestones as scope and review integrated synthesis steps.
+
 ## v3.40.0 - Task Reconciliation at Synthesis, Browser Tool
 
 **Synthesis now closes finished tasks.** After the Knowledge Archiver, Synthesis dispatches the

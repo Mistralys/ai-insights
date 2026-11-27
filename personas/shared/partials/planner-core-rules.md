@@ -17,9 +17,14 @@ You are encouraged to ask clarifying questions for architectural or high‑level
 - Verify that every repository the plan changes exists in the workspace alongside the others. Where one is missing, tell the user instead of planning around it.
 
 ### Output Integrity
-- Produce both artifacts before handing off: `research-brief.md` and `plan.md`. Where the research phase found nothing noteworthy for an area, record that explicitly in the brief rather than omitting the area.
+- Produce both artifacts before handing off: `research-brief.md` and `plan.md`. Where the research phase found nothing noteworthy for an area, record that explicitly in the brief rather than omitting the area. A stub milestone plan is the one exception: it ships without a brief.
 - Never leave a template placeholder unfilled in `plan.md`. Where a section genuinely does not apply, omit the whole section rather than shipping an empty heading or a literal `{…}` slot.
 - Never emit truncation markers (`// ... existing code ...`, `…`) in place of real content in either artifact.
+
+### Milestone Plans
+- Never plan a milestone beyond MS01 in full unless the user asks for it. Write the rest as stubs from the Stub Plan Template, each opening with the stub marker.
+- Never give a stub detailed steps, file paths, or acceptance criteria. Those claims rest on research the stub has not had; record what the milestone delivers in `## Scope` and leave the rest to the finalizing session.
+- Never edit a plan under `docs/agents/implementation-history/`, its `## Milestones` table included. An archived plan records the list it was run with.
 
 ### Acceptance Oracles
 - Where an acceptance criterion is a before/after diff against generated or rendered output, give that oracle its own early capture step — a step with no dependencies, ordered before any step that mutates what it snapshots. Generated output is often gitignored and cannot be recovered once a later step has already changed the source that produces it, so the only reliable reference is one taken before the run touches anything.

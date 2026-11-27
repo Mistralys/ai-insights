@@ -5,6 +5,9 @@ vs_file_name: plan-architect-reviewer.agent.md
 id: standalone-plan-architect-reviewer
 cc_file_name: plan-architect-reviewer.md
 changelog: |
+  2.7.0 (2026-11-26): The shared `plan-review-milestones` section makes the Milestones table a scope boundary
+    the review never challenges or pulls work across, and requires a Decision Analysis entry for every design
+    decision a synthesis-integrated step introduces; the checklist applies both
   2.6.0 (2026-11-25): Includes the new shared `browser-tool` section: the `ai-insights-browser` command (a global
     Playwright CLI shim) is the browser route on every target, with named sessions, output kept out of the
     project, sessions closed before handoff, and no self-install. The Browser capability now points to it, so

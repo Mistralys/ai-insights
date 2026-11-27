@@ -5,6 +5,9 @@ vs_file_name: plan-refiner.agent.md
 id: standalone-plan-refiner
 cc_file_name: plan-refiner.md
 changelog: |
+  1.11.0 (2026-11-26): Includes the shared `plan-review-milestones` section. Synthesis-integrated steps count on
+    their own in design-review triage and are named as Specific Concerns in every review dispatch, cycle 1
+    included; findings asking for another milestone's work are logged rather than forwarded to the Planner
   1.10.1 (2026-10-29): The shared `subagent-wait-claude-code` section now continues on a sub-agent's hand-back when it
     carries the final report, and waits for the task notification only when the report says another agent is still
     running. Claude Code records the notification that follows a final hand-back without starting a turn, so the old
