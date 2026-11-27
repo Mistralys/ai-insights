@@ -159,7 +159,9 @@ Each spec claim in the plan was re-checked against the text after the user asked
 - `mcp-server/src/schema/work-package.ts`:
   - L13–L17: `BlockerSchema` = `{ type, description, blocking_work_package? }`. It has no `rework_stage`.
   - L113–L133: `WorkPackageDetailSchema`. It has no `rework_requested`.
-- `mcp-server/src/tools/work-package.ts` L636–L644: the `blocked_by` input is `z.object({...}).passthrough()`. It has no `rework_stage` field, and the passthrough would silently persist unknown keys.
+- `mcp-server/src/tools/work-package.ts` L636–L644: the `blocked_by` input is `z.object({...}).passthrough()`. It has no `rework_stage` field. The passthrough lets unknown keys through the tool input, but they do **not** reach disk (verified 2026-11-27 during the design-review integration, next bullet).
+- `mcp-server/src/storage/ledger-store.ts` L385–L389: `updateWorkPackageWithSync` parses the updated WP with `WorkPackageDetailSchema.parse()` and writes the parsed value (`atomicWriteJson(..., validatedWp)`). `WorkPackageDetailSchema` L126 types `blocked_by` as `BlockerSchema.optional()`, a plain `z.object` (Zod's default strip mode), so unknown `blocked_by` keys are already stripped on every validated write. The same parse runs on create (L341, L441) and on load (L216).
+- Repository-wide (2026-11-27): no orchestrator source, persona source or root script builds a `blocked_by` object; the only persona mention is descriptive (`personas/ledger-support/src/content/ledger-doctor.md` L194).
 - `mcp-server/src/utils/pipeline-maps.ts` L52 `PipelineTypeEnum`, L57 `PipelineType`.
 - `mcp-server/src/utils/pipeline-maps.ts` L43 `PIPELINE_TYPES` (derived from `workflowManifest.pipelines.canonical_order`). Its imports are `zod`, `workflowManifest` and a type-only import of `WorkPackageDetail`, so there is no runtime cycle with `work-package.ts`. No file under `mcp-server/src/schema/` imports from `src/utils/` today. Importers: twelve source files and three test files (`pipeline-maps`, `workflow-helpers`, `workflow-manifest` tests).
 - `mcp-server/src/schema/enums.ts`: imports `workflowManifest` and defines the manifest-derived enums `ProjectStatus`, `WorkPackageStatus`, `PipelineStatus`, `BlockerType`, plus `CommentPriority`. `work-package.ts` L2–L7 imports from it.
@@ -199,6 +201,10 @@ Each spec claim in the plan was re-checked against the text after the user asked
 - `mcp-server/src/tools/work-package.ts` L997+: `propagateDependencyUnblock` (BLOCKED → READY at L1037) and L1070+ `propagateDependencyReblock` (→ BLOCKED at L1108).
 - `mcp-server/src/schema/validators.ts` L36 `isValidStatusTransition`, L114 `canCompleteWorkPackage` (criteria only).
 - `mcp-server/src/utils/pipeline-maps.ts` L109 `PIPELINE_AGENT_MAP`, L162 `AGENT_PIPELINE_MAP`, L268 `resolveFailAgent`, L292 `getOrderedActiveStages`, L384 `firstActiveStage`, L395 `lastActiveStage`, L460 `validateActiveStages`.
+  - `firstActiveStage(stages?: readonly PipelineType[] | null): PipelineType` and `lastActiveStage(...)` share one shape: fall back to `DEFAULT_PIPELINE_STAGES`, order via `getOrderedActiveStages`, docblock "Per §6.2.1: named helper…". These are the stage-vocabulary helpers a `terminalAgent` lookup composes.
+  - Module imports (L13–L15): `zod`, `workflowManifest`, type-only `WorkPackageDetail`. It imports no other `src/utils/` module, so it is the leaf of the utils dependency graph.
+- `mcp-server/src/tools/work-package.ts` guard order for → COMPLETE: the criteria check (L778–L786) runs before the freshness check (L835–L857). The criteria error lists every unmet criterion.
+- `mcp-server/src/utils/workflow-helpers.ts` imports (L11–L18): `pipeline-maps.js`, `timestamp.js`, `gui/config.js`, `workflow-manifest-schema.js` and `schema/validators.js` (`isTerminalStatus`). It imports no tool module. `mcp-server/src/utils/pipeline-start.ts` L41 imports from it.
 - `mcp-server/src/tools/pipeline.ts` L494–L523: auto-finalize on a terminal-stage PASS duplicates the completion predicate (criteria only) and does not consult `rework_requested`.
 - `mcp-server/src/tools/work-package-admin.ts` L203–L235: reopen-cancelled sets READY or BLOCKED and does not touch `rework_requested` (the field does not exist yet).
 - `mcp-server/src/utils/project-reset.ts` L402–L440: reset auto-cancels pipelines and sets the WP to IN_PROGRESS. The spec does not cover project reset.
@@ -252,7 +258,8 @@ Each spec claim in the plan was re-checked against the text after the user asked
   - It covers no rework limits, no re-engagement, and only `qa` and `code-review` as downstream FAILs. It has no §14.5a.
   - `buildBatchNextSteps` L193–L203 hard-codes `"Documentation"` for FINALIZE_WP and UPDATE_CRITERIA.
   - Spec §14.9 requires the same logic as the single path.
-- `mcp-server/src/utils/workflow-helpers.ts`: L166 `latestNonCancelledPipeline`, L191 `hasDownstreamFail`, L410 `mostRecentEffectivePipeline`, L442 `extractStalePipelineAction`, L479 `extractReworkAction`. There is no `wpClaimedDuration` export; the grace period is inline in PM 3b.
+- `mcp-server/src/utils/workflow-helpers.ts`: L166 `latestNonCancelledPipeline`, L191 `hasDownstreamFail`, L410 `mostRecentEffectivePipeline(wp): Pipeline | null` (any type, non-auto-cancelled), L442 `extractStalePipelineAction`, L479 `extractReworkAction`. There is no `wpClaimedDuration` export; the grace period is inline in PM 3b. Existing unit tests: `mcp-server/tests/utils/workflow-helpers.test.ts`.
+- Dependency consequence for the new modules (2026-11-27): `wp-routing.ts` (`wpIdleHours` reads `mostRecentEffectivePipeline`) and `status-transition.ts` (effective-pipeline lookups) both import `workflow-helpers.ts`. A helper placed in `workflow-helpers.ts` therefore cannot import either new module without creating an import cycle.
 - `mcp-server/src/tools/workflow-handoff.ts` L479–L599 `getProjectManagerHandoff`: step 2b (L524–L572) is the same stage walk as PM 3d, written a second time.
 - `mcp-server/src/tools/help-content.ts` L65, L80, L424 ("Only the Documentation agent can set status to "COMPLETE""), L430–L436.
 

@@ -1,8 +1,10 @@
 # Plan
 
+> **FROZEN — do not run.** On 2026-11-27 this plan was stopped and its scope split into independent topics. See `docs/agents/projects/workflow-reliability-topics.md` for the topics and the reasons. This plan and its `research-brief.md` remain the fact source for those topics (facts verified 2026-11-25).
+
 ## Plan Audit Cycles
-- Audits: none — Plan Auditor v1.14.0
-- Architectural Reviews: none — Plan Architect Reviewer v2.6.0
+- Audits: 1 (Sonnet 5.5 ×1) — Plan Auditor v1.15.0
+- Architectural Reviews: 1 (Sonnet 5.5 ×1) — Plan Architect Reviewer v2.7.0
 
 ## Prior Project Context
 
@@ -85,11 +87,13 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
    - Guards and storage therefore only ever see canonical names, and every hand-written alias list disappears.
 3. **Pure status-transition module.** A new `mcp-server/src/utils/status-transition.ts`, modelled on `pipeline-start.ts`, owns:
    - every `ledger_update_work_package_status` guard and mutation;
-   - the shared completion predicate (also used by auto-finalize);
    - `validateReworkStage` (§21.11, snapshot first);
    - one `enterReady` side-effect helper, used by every path that moves a WP to READY.
 
-   The tool handler keeps only resolution, the locked write and the post-write cascades.
+   The tool handler keeps only resolution, the locked write and the post-write cascades. The read-only lookups the guards share with the engines do **not** live in the guard module (design review, Decisions 2 and 3):
+   - `terminalAgent(stages)` sits in `mcp-server/src/utils/pipeline-maps.ts` beside `firstActiveStage` / `lastActiveStage`, the helpers it composes.
+   - The shared completion predicate `evaluateCompletion(wp)` and the §14.5a payload builder `evaluateTerminalAction(wp, role)` sit in `mcp-server/src/utils/workflow-helpers.ts`, beside the existing payload builders `extractStalePipelineAction` and `extractReworkAction`.
+   - Dependencies therefore point one way: `pipeline-maps.ts` ← `workflow-helpers.ts` ← {`wp-routing.ts`, `status-transition.ts`} ← tools. No engine or routing helper imports the guard module.
 4. **Routing helpers in one place.** A new `mcp-server/src/utils/wp-routing.ts` holds the predicates that several engines share:
    - `targetedReworkAgent` (§14.15) and `hasPendingRoleAction` (§14.14);
    - the stage walk shared by PM 3d, handoff step 2b and §14.14;
@@ -97,7 +101,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 5. **Engines as per-WP evaluators.** Each role engine's loop body becomes an exported `evaluate<Role>ForWp(wp, context)` that returns one action payload or `null`.
    - The single-action path returns the first non-null result.
    - The batch collector collects them up to `max_results`.
-   - This removes the drifted re-implementation and makes §14.9 true by construction. The new REWORK (requested) priority and the generalised §14.5a finalisation are then added once per engine, plus one shared `evaluateTerminalAction` helper.
+   - This removes the drifted re-implementation and makes §14.9 true by construction. The new REWORK (requested) priority and the generalised §14.5a finalisation are then added once per engine, plus one shared `evaluateTerminalAction` helper in `workflow-helpers.ts`.
 6. **Everything else follows the existing seams:**
    - `applyPipelineStart` gains `isTargetedRework`.
    - `updatePipelineStages` gains guard 6b.
@@ -114,9 +118,14 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
   - A preprocess on the field cannot be forgotten by a new handler, and `numericInput()` proves the MCP SDK still advertises the field correctly.
   - `constraints-code-style.md` forbids effects only on the outer `z.object()`.
 - **`status-transition.ts` (new module).**
-  - *Current consumers:* `updateWorkPackageStatus` (the whole guard chain) and `completePipeline` auto-finalize (the completion predicate). `enterReady` is also used by `propagateDependencyUnblock`, `reopenCancelledWp` and the unclaim branch.
+  - *Current consumers:* `updateWorkPackageStatus` (the whole guard chain). `enterReady` is also used by `propagateDependencyUnblock`, `reopenCancelledWp` and the unclaim branch.
   - *Growth:* §16.3e's PM-surrogate transitions in the deferred orchestrator work call the same tool, and any future transition rule lands in one tested module.
   - It follows `pipeline-start.ts` exactly, including the typed-outcome and throw-to-abort contract.
+- **Read-only lookups live below the guard module** (design review, Decisions 2 and 3). A guard module mutates; it is not a lookup library. Each lookup goes to the lowest module that already owns its vocabulary:
+  - `terminalAgent(stages)` is `PIPELINE_AGENT_MAP[lastActiveStage(stages)]`. Both parts already live in `pipeline-maps.ts`, the leaf of the utils graph (it imports no other utils module). *Consumers:* `status-transition.ts` (COMPLETE and reopen guards), `evaluateTerminalAction` and `wp-routing.ts`. Placing it there also removes the step 10 → step 7 dependency, so the routing helpers and the guard module can be built in parallel.
+  - `evaluateCompletion(wp)` is a read-only predicate with three consumers: the status guard, auto-finalize in `pipeline.ts`, and `evaluateTerminalAction`. Leaving it in `status-transition.ts` would make the engines import the guard module, which is the coupling Decision 2 removes.
+  - `evaluateTerminalAction(wp, role)` returns an action payload, so it joins the existing payload builders in `workflow-helpers.ts`. It is not placed in `wp-routing.ts`, which holds only the spec's routing predicates (§14.12, §14.14–§14.16), nor in `workflow-next-action.ts` (1,908 lines).
+  - Placing both in `workflow-helpers.ts` is also forced by the import graph: `wp-routing.ts` and `status-transition.ts` import `workflow-helpers.ts`, so a helper there may not import either of them. `evaluateTerminalAction` therefore reads the pending targeted rework through `evaluateCompletion`'s `rework-pending` reason (`wp.rework_requested` present), not through `targetedReworkAgent`. The two are equivalent, because `targetedReworkAgent` is non-null exactly when `rework_requested` is set.
 - **`wp-routing.ts` (new module).**
   - *Current consumers:* PM 3d, PM 3b, handoff step 2b, six role engines, the batch path and the finalisation guard.
   - It is a new module rather than more of `workflow-helpers.ts` (617 lines, a mix of constants, maps and payload builders) because these are the spec's routing predicates (§14.12, §14.14–§14.16). Keeping them together keeps the citation map one-to-one with the spec.
@@ -144,6 +153,8 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 - **BLOCKED → READY becomes "PM or system".** §14.1.2 3c and the §16.3e matrix already prescribe the PM transition, and the orchestrator will perform it as a PM surrogate. Keeping "system-only" would make the prescribed repair impossible.
   - Today the code accepts any agent. The change tightens it to the PM. The behaviour change is named in the changelog.
 - **Clear `rework_requested` on project reset.** The spec does not cover project reset. A reset restarts the WP's pipeline history (pipelines auto-cancelled), so a pending targeted rework from before the reset is stale by the same reasoning as §21.1a. This is an implementation rule recorded in `constraints-workflow.md`, not a spec rule.
+- **Unknown `blocked_by` keys are stripped, as they are on disk today** (design review, Decision 10). Today the input's `.passthrough()` lets unknown keys through, but `updateWorkPackageWithSync` parses the WP with `WorkPackageDetailSchema` and writes the parsed value (`ledger-store.ts` L385–L389), and `BlockerSchema` is in Zod's default strip mode. Unknown keys have therefore never been persisted. Deriving the input from `BlockerSchema` without `.passthrough()` keeps exactly that observable result, so the change carries no behaviour change for callers. Rejecting unknown keys (`.strict()`) was weighed and refused: it would turn calls that succeed today into errors for no stored-data gain, and no in-repo caller builds a `blocked_by` object to show it is safe.
+- **The spec patch stays v2.10.1, but its changelog separates the two kinds of change** (design review, Decision 11). The user approved a patch version, and v2.4.1 is the precedent. Guard 6b, the normative alias rule and the BLOCKED → READY tightening are new rules rather than corrections, so the README entry lists them under their own sub-heading. An implementer scanning versions then sees them without reading every corrected section.
 - **The §21.10 absent-first-stage case passes vacuously** (the user's choice, the spec default). The guard module documents it with a test.
 - **Speculative structure:** none. Every new module, helper and parameter above names its current consumer.
 
@@ -155,12 +166,15 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 | Where aliases are normalised | Field-level `roleInput()` preprocess on every role-bearing parameter | `isRole()` called inside each guard; normalise in each handler body | Per-guard checks keep nine comparison sites and still store long forms in `assigned_to`. Per-handler normalisation can be forgotten by the next tool. The field-level preprocess has an in-repo precedent (`numericInput`). |
 | Which parameters accept aliases | Every role-bearing guard or routing parameter; free-text authorship fields (observation and comment `agent`) left untouched | Only the guards §6.5 lists | The §6.5 note is general, and storing canonical names requires normalising wherever a role is persisted or compared. Authorship text is not a guard. |
 | Status guard shape | Pure `applyStatusTransition` module with a typed outcome | Keep inline and patch each rule; class-based state machine | Inline patching leaves 240 untestable lines and a duplicated completion predicate. A class adds lifecycle with no state (insight `f389f9ce`). The module mirrors `pipeline-start.ts`. |
-| Completion predicate | One `evaluateCompletion(wp)` used by the status guard and auto-finalize | Patch auto-finalize separately | Two copies already diverged (auto-finalize checks criteria only). A pending targeted rework must block both paths identically. |
+| Completion predicate | One `evaluateCompletion(wp)` used by the status guard, auto-finalize and `evaluateTerminalAction` | Patch auto-finalize separately | Two copies already diverged (auto-finalize checks criteria only). A pending targeted rework must block both paths identically. |
+| `terminalAgent` placement | `pipeline-maps.ts`, beside `lastActiveStage` | `status-transition.ts` (original plan); `wp-routing.ts` with the guard importing it | In the guard module, the routing helpers and engines import a mutation module for a lookup and step 10 waits on step 7. In `wp-routing.ts`, the guard depends on a routing module. `pipeline-maps.ts` is the leaf every consumer already depends on (design review, Decision 2). |
+| `evaluateCompletion` and `evaluateTerminalAction` placement | `workflow-helpers.ts`, beside the existing payload builders | `wp-routing.ts`; the evaluator module `workflow-next-action.ts`; `evaluateCompletion` kept in `status-transition.ts` | `wp-routing.ts` would mix predicates with payload construction. The evaluator module is already 1,908 lines. Keeping `evaluateCompletion` in the guard module would make every engine import it. `workflow-helpers.ts` sits below both new modules, so no import cycle forms (design review, Decision 3). |
+| Unknown `blocked_by` keys | Stripped (Zod default on the derived schema) | Rejected with `.strict()`; kept with `.passthrough()` | Stripping matches what is persisted today, because the validated write already strips them. Rejecting turns today's successful calls into errors. Passthrough keeps a looseness that never reached disk anyway (design review, Decision 10). |
 | BLOCKED → READY authority | PM or system (spec v2.10.1) | Keep system-only and rewrite §14.1.2 3c / §16.3e; allow any agent (today's code) | System-only makes the prescribed orphan repair impossible. Any-agent lets a non-owner silently drop a PM-held blocker. |
 | Stranded `rework_requested` after stage removal | Reject the removal (§12.3c guard 6b) | Clear `rework_requested` silently on removal; re-validate at unblock and drop the target | Silent clearing discards a recorded routing decision. Rejecting keeps the PM in control and matches guard 6's "refuse, don't mutate" stance. |
 | Batch next-action path | Derived from per-WP evaluators | Add the new priority to the existing collector; deprecate batch | Patching keeps a drifted seventh copy. Deprecation removes a documented feature (§14.9). Evaluators make single and batch identical by construction. |
 | Stage walk | One `findStageRoute(wp)` helper shared by PM 3d, handoff step 2b and §14.14 | Three local loops | P06 kept two spec sections and accepted the duplication on the spec side, but code duplication has no traceability cost. One helper keeps the three sites aligned. |
-| Version of the spec patch | v2.10.1 | v2.11.0 | The user approved a patch. Precedent v2.4.1 combined corrections with implementation-facing rules under a patch version. |
+| Version of the spec patch | v2.10.1, with the changelog entry separating corrections from new normative rules | v2.11.0 | The user approved a patch. Precedent v2.4.1 combined corrections with implementation-facing rules under a patch version. The separate "New normative rules" sub-heading gives downstream implementers the signal a minor version would have given (design review, Decision 11). |
 
 ## Pattern Alignment
 
@@ -175,7 +189,9 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 - **Follows** persona edits with a version bump, date and changelog entry — `personas/docs/agents/project-manifest/constraints.md` rule 25.
 - **Departs** from per-role engines as self-contained loops (`workflow-next-action.ts`): each loop body becomes an exported per-WP evaluator. The batch path cannot stay consistent with the single path otherwise. The single path's observable behaviour is pinned by characterisation tests before the refactor.
 - **Follows** manifest-derived Zod enums in the schema layer — `mcp-server/src/schema/enums.ts`. `PipelineTypeEnum` moves there (step 6) so that `src/schema/` never imports from `src/utils/`.
-- **Departs** from the inline `blocked_by` input object with `.passthrough()` (`work-package.ts` L636–L644): the input is derived from `BlockerSchema`, so the stored and accepted shapes are one definition.
+- **Departs** from the inline `blocked_by` input object with `.passthrough()` (`work-package.ts` L636–L644): the input is derived from `BlockerSchema`, so the stored and accepted shapes are one definition. Unknown keys are stripped, which is what the validated write in `ledger-store.ts` L385–L389 already does to them.
+- **Follows** stage-vocabulary helpers in `mcp-server/src/utils/pipeline-maps.ts` (`firstActiveStage`, `lastActiveStage`, "Per §6.2.1: named helper…"), for the new `terminalAgent`.
+- **Follows** shared payload builders in `mcp-server/src/utils/workflow-helpers.ts` (`extractStalePipelineAction`, `extractReworkAction`), for `evaluateTerminalAction`, and keeps `workflow-helpers.ts` free of imports from the new modules.
 
 ## Structural Improvements
 
@@ -199,7 +215,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 | `mcp-server/src/utils/pipeline-maps.ts` `PIPELINE_TYPES` / `PipelineTypeEnum` | The pipeline-type enum lives in the utils layer, while every other manifest-derived enum lives in `src/schema/enums.ts`. The new schema fields need it, and importing it would create the first schema→utils dependency | Promoted to step 6 | Moves the enum to its layer's home before the schema needs it; the re-export keeps all fifteen importers unchanged. |
 | `mcp-server/src/utils/pipeline-maps.ts` `validateActiveStages` | Rules 1–4 and Rule 5 in one body; §14.14 needs Rules 1–4 alone | Promoted to step 10 | `hasPendingRoleAction` must accept legacy Rule 5 chains; a split with an unchanged wrapper is the only shape that serves both callers. |
 | `mcp-server/src/tools/workflow-handoff.ts` non-PM handoff functions | Do not consult `rework_requested` | Rejected | Spec §13.1 names only PM step 2b for targeted rework. Non-PM handoff routing follows the engines' actions on the next call. Changing it would exceed v2.10.0 and needs a spec change first. |
-| `mcp-server/src/utils/workflow-helpers.ts` size and mix | 617 lines of constants, maps and builders | Rejected (beyond moving nothing out) | New routing predicates go into `wp-routing.ts`; reorganising existing exports would churn many imports with no behaviour gain. |
+| `mcp-server/src/utils/workflow-helpers.ts` size and mix | 617 lines of constants, maps and builders | Rejected (beyond moving nothing out) | New routing predicates go into `wp-routing.ts`; reorganising existing exports would churn many imports with no behaviour gain. The file does gain `evaluateCompletion` and `evaluateTerminalAction` (step 7 and step 12): they are a read-only predicate and a payload builder of the kind it already holds, and the import graph puts them there (Rationale). |
 | Spec "common role priorities" section (P06 deferred) | Six engines repeat the priority skeleton in prose | Rejected — kept in Deferred Items | It restructures spec anchors that implementations trace to; the code-side duplication is already removed by step 11. |
 | Spec §13.1 step 2b folded into §14.1.2 3d (P06 deferred) | Two spec sections, one walk | Rejected — kept in Deferred Items | Spec boundary change; the code shares the walk anyway (step 10). |
 
@@ -254,6 +270,9 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
    11. `README.md`:
        - Set `**Version:** 2.10.1` and `**Date:**` to the run date.
        - Add a `### v2.10.1 - …` changelog entry naming every touched section (§6.1, §6.2, §6.3, §6.5, §10b.1, §10b.2, §11.1.2, §12.1, §12.3c, §14.1.2, §14.16, §15.4, §16.3d, §21.1a, §21.21, §21.27, §21.49, §21.75, §21.77, Appendices B–C) and stating that no ledger migration is needed. The entry states plainly that §10b.1/§10b.2/§15.4 complete v2.10.0, which had updated only the §6.2 table.
+       - The entry groups its bullets under two bold sub-headings (design review, Decision 11):
+         - **Corrections and completions:** §10b.1/§10b.2/§15.4 carrying v2.10.0, the §10b.2 PM-on-COMPLETE fix, §6.1, §11.1.2, §21.49, §14.16 (de-duplication of `idle_hours`), §21.27, §12.1 (specifying behaviour the implementation already has), §21.1a/§16.3d.
+         - **New normative rules:** BLOCKED → READY tightened to "PM or system", the §6.5 alias rule with §21.77, and §12.3c guard 6b. Each bullet names what an implementation must now enforce.
        - Add no TOC rows (the existing per-document rows cover them).
    12. `shared/workflow-manifest.json`: `spec_version` `"2.10.1"`. No other field changes.
    13. Changelogs: one `Docs:` bullet in the open `mcp-server/changelog.md` WIP entry and one in the root `changelog.md` WIP entry. Where the user has released those versions before the run, open the next WIP version per the Changelog Convention.
@@ -282,6 +301,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
    - auto-cancel on → BLOCKED and → CANCELLED;
    - reopen side effects (revision, `rework_counts`, synthesis invalidation, cascade);
    - `pending_work_packages` arithmetic;
+   - a `blocked_by` with an unknown extra key is accepted and the key is not stored (step 6 keeps this);
    - for each role engine, one case per existing priority on the single-action path.
 
    Record in the pipeline summary which existing assertions encode behaviour this plan **changes**. Those are updated in the step that changes them, never silently.
@@ -307,29 +327,37 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
    - **Move the pipeline-type vocabulary to the schema layer first.** Move `PIPELINE_TYPES`, `PipelineTypeEnum` and `PipelineType` from `mcp-server/src/utils/pipeline-maps.ts` (L43–L57) to `mcp-server/src/schema/enums.ts`. That module already holds every other manifest-derived enum (`WorkPackageStatus`, `PipelineStatus`, `BlockerType`) and already imports `workflowManifest`. Keep the docblocks.
      - `pipeline-maps.ts` imports them from `enums.ts` and re-exports them, so the twelve existing source importers and three test files keep their import path. The re-export is the pipeline-vocabulary hub's public surface, not a compatibility shim; document it in the `pipeline-maps.ts` docblock.
      - Result: `src/schema/` keeps importing nothing from `src/utils/`.
+   - **Add `terminalAgent` to `pipeline-maps.ts`** (design review, Decision 2). New export `terminalAgent(stages?: readonly PipelineType[] | null): string`, returning `PIPELINE_AGENT_MAP[lastActiveStage(stages)]`, directly after `lastActiveStage`. It takes the same argument and has the same default-chain fallback, with a docblock citing §6.2.1 ("the agent owning the WP's last active stage"). Callers pass `wp.active_pipeline_stages`. Every later step that needs the terminal agent imports it from here: `status-transition.ts` (step 7), `evaluateTerminalAction` (step 12) and `wp-routing.ts` (step 10) where it needs it.
    - In `mcp-server/src/schema/work-package.ts`, import `PipelineTypeEnum` from `./enums.js` alongside the existing enums:
      - `BlockerSchema` gains `rework_stage: PipelineTypeEnum.optional()`.
      - `WorkPackageDetailSchema` gains `rework_requested: PipelineTypeEnum.optional()`.
    - The `blocked_by` input of `UpdateWorkPackageStatusSchema` is derived from `BlockerSchema`. Describe `rework_stage` as "technical blockers only: the earlier active stage that must redo its work; validated per spec §21.11".
+   - **Unknown keys are stripped** (design review, Decision 10; decided here, not left to the run). The derived input has no `.passthrough()` and no `.strict()`, so Zod's default strip mode drops unknown keys at the tool boundary. This equals today's persisted result: the validated write (`mcp-server/src/storage/ledger-store.ts` L385–L389) parses with `WorkPackageDetailSchema`, whose `blocked_by` is the strip-mode `BlockerSchema`, so unknown keys never reached disk. Callers see no behaviour change.
+     - Pin it with a test (Test Plan): a status update with an extra `blocked_by` key succeeds and stores no such key, both before and after the change. The before half is part of step 4's characterisation tests.
+     - State the rule in `constraints-workflow.md` (step 17) and in the `blocked_by` parameter help (step 15): "unknown keys are ignored".
    - Replace the `as Blocker` casts with the parsed value.
-   - Verify by test whether unknown `blocked_by` keys were previously persisted. Document the result in the pipeline summary and in `constraints-workflow.md`.
 
 7. **Status-transition module.** New `mcp-server/src/utils/status-transition.ts`. The design:
    - **Inputs and outcome:** `applyStatusTransition({ wp, root, workPackageId, newStatus, agent, blockedBy }): StatusTransitionOutcome`, mutating in place and throwing to abort.
-   - **Exported predicates:**
-     - `evaluateCompletion(wp)` returns `{ ok } | { ok: false, reason: 'criteria' | 'terminal-not-pass' | 'stale' | 'rework-pending', detail }`;
-     - `terminalAgent(wp)`;
+   - **Exported from the guard module:**
      - `validateReworkStage(wp, blocker)`, which follows the §21.11 pseudocode with a snapshot copy of the pipelines;
      - `enterReady(wp, root)`, which clears `blocked_by`, `assigned_to` (where the transition requires it) and `rework_requested`, and syncs the summary.
+   - **Shared completion predicate, in `mcp-server/src/utils/workflow-helpers.ts`** (design review, Decisions 2 and 3; see Rationale): new export `evaluateCompletion(wp)`.
+     - It returns `{ ok: true } | { ok: false, failures: CompletionFailure[] }`, where each `CompletionFailure` is `{ reason: 'criteria' | 'terminal-not-pass' | 'stale' | 'rework-pending', detail }`.
+     - It reports **every** failing reason, in that fixed order. The order matches today's status guard, which checks criteria (`work-package.ts` L778–L786) before freshness (L835–L857). Callers choose which failure to act on, so the guard keeps today's first error message and `evaluateTerminalAction` can tell "rework pending" apart from "criteria unmet" when both hold.
+     - The criteria part reuses `canCompleteWorkPackage` (`mcp-server/src/schema/validators.ts` L114); `workflow-helpers.ts` already imports from that module. The terminal-stage part uses `terminalAgent`'s stage, `lastActiveStage` and `firstActiveStage` from `pipeline-maps.ts`, reading effective (non-auto-cancelled) pipelines only.
+     - It imports nothing from `status-transition.ts` or `wp-routing.ts`.
+   - `status-transition.ts` imports `terminalAgent` from `pipeline-maps.ts` and `evaluateCompletion` from `workflow-helpers.ts`. It does not re-export them.
    - **`updateWorkPackageStatus`** calls it inside the existing `updateWorkPackageWithSync` and keeps the post-write cascades.
    - **Rules to implement**, each with the spec citation in a code comment:
      - **IN_PROGRESS → COMPLETE**, following §10b.1 as amended in step 1:
-       - the caller must be `terminalAgent(wp)` (§6.5);
+       - the caller must be `terminalAgent(wp.active_pipeline_stages)` (§6.5);
        - all criteria met;
        - the most recent **effective** (non-auto-cancelled) pipeline of the last active stage is PASS;
        - that PASS post-dates the most recent effective first-active-stage start (vacuous when the stages are the same or when no effective first-stage pipeline exists, §21.10 default). Today's code already excludes auto-cancelled pipelines here, so this is unchanged;
        - no pipeline is IN_PROGRESS (§10b.1 guard; not enforced by today's code, so a behaviour change listed in the pipeline summary);
        - `rework_requested` absent, refused with the Appendix C "Rework pending" message.
+       - The criteria, last-stage PASS, freshness and rework conditions come from `evaluateCompletion`. The guard throws on its first failure, so the criteria message stays first when several fail.
      - **COMPLETE → COMPLETE:** identity check only (terminal agent or PM); no field changes.
      - **COMPLETE → IN_PROGRESS:** PM or terminal agent. The existing side effects are unchanged.
      - **BLOCKED → BLOCKED:** PM or assignee. A `dependency` blocker may be replaced by a non-dependency blocker only by the PM.
@@ -338,14 +366,14 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
      - **BLOCKED → IN_PROGRESS:** when `blocked_by.type === 'technical'` and `rework_stage` is set, set `wp.rework_requested` and append a `HandoffNote` (`from_agent`: the caller's canonical role; `to_agent`: `PIPELINE_AGENT_MAP[rework_stage]`; `notes`: the blocker description) before clearing `blocked_by`. No rework-count change.
      - **IN_PROGRESS → READY:** existing guards, plus `enterReady`.
    - Update the `agent` parameter description (`work-package.ts` L635) and the error texts that name the Documentation agent.
-   - Unit tests in a new `mcp-server/tests/utils/status-transition.test.ts`. Update existing assertions only where the behaviour changes, noting each one.
+   - Unit tests in a new `mcp-server/tests/utils/status-transition.test.ts`, and `evaluateCompletion` cases in the existing `mcp-server/tests/utils/workflow-helpers.test.ts`. Update existing assertions only where the behaviour changes, noting each one.
 
 8. **Other status-mutating paths.**
    - `propagateDependencyUnblock` (`work-package.ts` L1037): BLOCKED → READY uses `enterReady`, so `rework_requested` is cleared.
    - `reopenCancelledWp` (`work-package-admin.ts` L203–L235): clear `rework_requested` for both outcomes (§21.1a v2.10.1).
    - `updatePipelineStages` (same file): add guard 6b after the existing removal guard, with the spec error text.
    - `project-reset.ts` L402–L440: clear `rework_requested` on the `reset` action.
-   - `completePipeline` auto-finalize (`pipeline.ts` L494–L523): use `evaluateCompletion`. When `rework_requested` is set, do not finalise, and add a response note naming the pending rework stage and its owner. The criteria-unmet message is unchanged.
+   - `completePipeline` auto-finalize (`pipeline.ts` L494–L523): use `evaluateCompletion` (imported from `workflow-helpers.ts`). When its failures include `rework-pending`, do not finalise, and add a response note naming the pending rework stage and its owner (`targetedReworkAgent`, imported from `wp-routing.ts`). The criteria-unmet message is unchanged and still appears when criteria are also unmet.
 
 9. **Targeted rework at pipeline start.** In `mcp-server/src/utils/pipeline-start.ts`:
    - Define `isTargetedRework = wp.rework_requested === type`. The branch becomes `isDirectRework || isDownstreamRework || isTargetedRework`, with exactly one increment.
@@ -359,6 +387,8 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
     - `wpClaimedDurationMs(wp, root)` (§14.12, including both fallbacks);
     - `wpIdleHours(wp, root)` (§14.16).
 
+    `wp-routing.ts` imports from `pipeline-maps.ts` (including `terminalAgent`, step 6) and `workflow-helpers.ts` only; it never imports `status-transition.ts` (design review, Decision 2).
+
     `validateActiveStages` (`mcp-server/src/utils/pipeline-maps.ts` L460) runs Rules 1–4 and then Rule 5 (`findFailRoutingGaps`, L512) in one body, so it cannot run Rules 1–4 alone. Split it: extract Rules 1–4 into a new exported `validateActiveStagesStructure(stages)` with the same `{ errors, warnings }` result, and have `validateActiveStages` call it and then run Rule 5 only when the structural part returned no errors. `validateActiveStages`' signature, messages and result stay unchanged, and its existing tests in `mcp-server/tests/utils/pipeline-maps.test.ts` must pass untouched. Unit tests go in a new `mcp-server/tests/utils/wp-routing.test.ts`.
 
 11. **Engines as per-WP evaluators.** In `workflow-next-action.ts`:
@@ -370,11 +400,13 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 
 12. **Role-engine behaviour (spec v2.10.0 and §14.5a).** In each of the six evaluators:
     - Insert **REWORK (requested)** after CONTINUE_PIPELINE: when `targetedReworkAgent(wp)` equals the role, return `REWORK` with reason "targeted rework", `pipeline_type: wp.rework_requested` and the handoff notes addressed to the role.
-    - Add a shared `evaluateTerminalAction(wp, role)` (in `wp-routing.ts` or the evaluator module) implementing §14.5 priorities 5/5b generalised by §14.5a:
-      - It applies when `terminalAgent(wp) === role` and the most recent last-active-stage pipeline is PASS and fresh.
-      - It returns FINALIZE_WP when all criteria are met and `targetedReworkAgent(wp)` is null.
-      - It returns UPDATE_CRITERIA when criteria are unmet.
-      - It returns nothing while a targeted rework is pending.
+    - Add a shared `evaluateTerminalAction(wp, role)` in `mcp-server/src/utils/workflow-helpers.ts`, beside `extractStalePipelineAction` and `extractReworkAction` (design review, Decision 3; see Rationale). It implements §14.5 priorities 5/5b generalised by §14.5a, built on `evaluateCompletion` (step 7):
+      - It applies only when `terminalAgent(wp.active_pipeline_stages) === role` and the failures include neither `terminal-not-pass` nor `stale`. Otherwise it returns `null`.
+      - It returns `null` while the failures include `rework-pending`, whether or not criteria are also unmet.
+      - It returns UPDATE_CRITERIA when the only failure is `criteria`.
+      - It returns FINALIZE_WP when `evaluateCompletion` is `ok`.
+      - It imports nothing from `wp-routing.ts` or `status-transition.ts`; the `rework-pending` failure stands in for `targetedReworkAgent(wp) !== null`, which is equivalent.
+      - Unit tests go in `mcp-server/tests/utils/workflow-helpers.test.ts`.
     - Every engine calls it at its terminal priority. The Documentation engine's current P5/P5b are replaced by it.
     - `next_steps` and `buildBatchNextSteps` name the terminal agent rather than "Documentation". The UPDATE_CRITERIA guidance recommends a `technical` blocker with `rework_stage` for code-level gaps (§14.5 5b).
 
@@ -391,7 +423,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 
 15. **Tool help text.** In `mcp-server/src/tools/help-content.ts`:
     - Rewrite L424 and the L430–L436 example: COMPLETE by the last-active-stage agent, with an example for a default WP and a note for verification-only chains.
-    - Add `blocked_by.rework_stage` to the status-update parameters, with one example of a targeted technical blocker.
+    - Add `blocked_by.rework_stage` to the status-update parameters, with one example of a targeted technical blocker, and state that unknown `blocked_by` keys are ignored (step 6).
     - Document the BLOCKED → READY PM rule, the alias acceptance, `rework_requested` on the WP and `idle_hours` / `integrity_reason` on the PM actions.
     - Update the `ledger_update_pipeline_stages` help for guard 6b.
 
@@ -408,7 +440,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
     - `mcp-server/docs/agents/project-manifest/constraints-workflow.md`:
       - Replace "Only the Documentation Agent Can Set COMPLETE" (L67) and "Reopening a COMPLETE Work Package Requires PM or Documentation" (L167) with last-active-stage rules.
       - Rewrite "→ COMPLETE Freshness Check" (L153) to first and last active stages.
-      - Extend "BLOCKED → BLOCKED Replaces the Blocker with Guards" (L123) with the PM exception and `rework_stage` validation.
+      - Extend "BLOCKED → BLOCKED Replaces the Blocker with Guards" (L123) with the PM exception, `rework_stage` validation, and the rule that unknown `blocked_by` keys are stripped at the tool boundary (step 6).
       - Add new entries:
         - "Targeted Technical Blockers (`rework_stage` / `rework_requested`)", covering validation order, set, clear on READY, reopen and reset, counting at start, and the finalisation guard;
         - "BLOCKED → READY Is PM or System Only";
@@ -420,7 +452,8 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
       - `ledger_update_pipeline_stages`;
       - `ledger_complete_pipeline` (auto-finalize);
       - `ledger_get_next_action` payload fields (`idle_hours`, `integrity_reason`, targeted REWORK and ROUTE_PIPELINE_AGENT, generalised FINALIZE_WP);
-      - the new modules `role-identity.ts`, `status-transition.ts` and `wp-routing.ts`, and the evaluator exports.
+      - the new modules `role-identity.ts`, `status-transition.ts` and `wp-routing.ts`, and the evaluator exports;
+      - the new exports `terminalAgent` (`pipeline-maps.ts`) and `evaluateCompletion` / `evaluateTerminalAction` (`workflow-helpers.ts`), with the one-way dependency direction between the utils modules (Approach 3).
     - `data-flows.md`: the status-update flow (L383+), the batch next-action flow, and the targeted-blocker lifecycle as a new flow.
     - `file-tree.md`: the three new `src/utils/` modules and the new test files.
     - `constraints-testing.md`: one entry stating that single and batch next-action paths share evaluators and must be tested through both.
@@ -456,11 +489,11 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 - Step 5 depends on step 4 (characterisation first).
 - Step 6 depends on step 1.
 - Step 7 depends on steps 4, 5 and 6.
-- Step 8 depends on step 7 (`enterReady`, `evaluateCompletion`).
+- Step 8 depends on step 7 (`enterReady`, `evaluateCompletion`) and step 10 (`targetedReworkAgent` for the auto-finalize note).
 - Step 9 depends on step 6.
-- Step 10 depends on steps 6 and 7 (`terminalAgent`).
+- Step 10 depends on step 6 only (`terminalAgent` now lives in `pipeline-maps.ts`; design review, Decision 2). Steps 7 and 10 can run in parallel.
 - Step 11 depends on step 4.
-- Step 12 depends on steps 9, 10 and 11.
+- Step 12 depends on steps 7 (`evaluateCompletion`), 9, 10 and 11.
 - Step 13 depends on steps 10 and 11.
 - Step 14 depends on step 10.
 - Step 15 depends on steps 5, 7, 8, 12 and 13.
@@ -474,7 +507,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 - `shared/workflow-manifest.json` (modified; `spec_version` only)
 - `scripts/lib/spec-anchors.js` (**new**), `scripts/check-spec-anchors.js` (**new**), `scripts/tests/spec-anchors.test.js` (**new**)
 - `mcp-server/src/utils/role-identity.ts` (**new**), `mcp-server/src/utils/status-transition.ts` (**new**), `mcp-server/src/utils/wp-routing.ts` (**new**)
-- `mcp-server/src/utils/pm-role-guard.ts`, `mcp-server/src/utils/pipeline-start.ts`, `mcp-server/src/utils/pipeline-maps.ts` (enum move with re-export, step 6; Rules 1–4 split, step 10), `mcp-server/src/utils/project-reset.ts` (modified)
+- `mcp-server/src/utils/pm-role-guard.ts`, `mcp-server/src/utils/pipeline-start.ts`, `mcp-server/src/utils/pipeline-maps.ts` (enum move with re-export and new `terminalAgent`, step 6; Rules 1–4 split, step 10), `mcp-server/src/utils/workflow-helpers.ts` (new `evaluateCompletion`, step 7; new `evaluateTerminalAction`, step 12), `mcp-server/src/utils/project-reset.ts` (modified)
 - `mcp-server/src/schema/enums.ts`, `mcp-server/src/schema/work-package.ts` (modified)
 - `mcp-server/src/tools/{work-package,work-package-admin,pipeline,begin-work,project-lifecycle,workflow-next-action,workflow-next-action-batch,workflow-handoff,help-content}.ts` (modified)
 - `mcp-server/tests/utils/status-transition.test.ts` (**new**), `mcp-server/tests/utils/wp-routing.test.ts` (**new**), `mcp-server/tests/utils/role-identity.test.ts` (**new**), and the existing test files named in the Test Plan (modified)
@@ -496,6 +529,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 - No new action names. Targeted rework reuses `REWORK` (roles) and `ROUTE_PIPELINE_AGENT` (PM). The new payload fields are `idle_hours` and `integrity_reason`.
 - Effects (`z.preprocess`) only at field level on tool schemas (`constraints-code-style.md`).
 - The §21.11 validation runs on a snapshot taken before any transition side effect.
+- Utils dependencies point one way: `pipeline-maps.ts` ← `workflow-helpers.ts` ← {`wp-routing.ts`, `status-transition.ts`}. Only tool modules import `status-transition.ts`, and `workflow-helpers.ts` imports neither new module.
 - `rework_requested` is cleared only by: pipeline creation of that type, any transition to READY, reopen-cancelled, project reset.
 - Root scripts are Node-only (Cross-Platform Policy).
 - Changelog lines ≤ 100 characters after unwrapping (insight `3f54a7a7`), category-prefixed, in the open WIP entry.
@@ -514,7 +548,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 - **Non-PM handoff functions** consulting `rework_requested` (not specified in §13.1).
 - **The cross-dispatch deadlock** recorded in insight `613eb471`.
 - **Spec structure:** a shared "common role priorities" section; folding §13.1 step 2b into §14.1.2 3d.
-- **The `MAX_HANDOFF_DEPTH` 50 vs 100 divergence** (spec Appendix A vs manifest) — stub plan `docs/agents/plans/2026-11-25-p09-handoff-depth-ceiling/`.
+- **The `MAX_HANDOFF_DEPTH` 50 vs 100 divergence** (spec Appendix A vs manifest) — stub plan `docs/agents/plans/2026-11-25-handoff-depth-ceiling/`.
 - **Releasing** any WIP changelog entry.
 
 ## Human Actions
@@ -529,7 +563,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 
 ## Acceptance Criteria
 
-- AC-01: Spec README `**Version:**` reads 2.10.1. The v2.10.1 changelog entry names every touched section. `shared/workflow-manifest.json` `spec_version` is `"2.10.1"`, with no other manifest field changed.
+- AC-01: Spec README `**Version:**` reads 2.10.1. The v2.10.1 changelog entry names every touched section and lists guard 6b, the alias rule and the BLOCKED → READY tightening under a "New normative rules" sub-heading, apart from the corrections. `shared/workflow-manifest.json` `spec_version` is `"2.10.1"`, with no other manifest field changed.
 - AC-02: The spec states BLOCKED → READY as "PM or system" consistently in §6.2, §6.3, §6.5, §10b.2 and §21.21, consistent with §14.1.2 3c and §16.3e.
 - AC-02b: §10b.1, §10b.2 and §15.4 carry every v2.10.0 rule of the §6.2 table: `rework_stage` validation before auto-cancel on all three → BLOCKED paths, setting `rework_requested` plus the handoff note on targeted unblock, clearing on both → READY paths, and the COMPLETE refusal while it is set. `validateAgentGuard` no longer admits the PM for IN_PROGRESS → COMPLETE. The §10b.1 COMPLETE guards read effective (non-auto-cancelled) pipelines, and §21.27 lists the COMPLETE guard and states the audit-record principle.
 - AC-03: The spec carries the normative alias rule in §6.5 and the new §21.77.
@@ -539,7 +573,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 - AC-07: `node scripts/check-spec-anchors.js` exists, is backed by `scripts/lib/spec-anchors.js` with fixture tests, exits 0 on the spec directory after step 1, is documented in `root-tooling.md` and the root `README.md`, and is named in the Verification by Change Type "Workflow logic" row.
 - AC-08: The WP Decomposer persona states the documentation-only baseline exception in its exit-gate bullet, checklist line and quality-table row 8. Its version, date and changelog are bumped, and the persona `--check` passes.
 - AC-09: Every role-bearing tool parameter listed in step 5 accepts `"<Role> Agent"` and is normalised to the canonical name. A long-form claim stores the canonical name in `assigned_to`. `requirePmRole` accepts `"Project Manager Agent"` and rejects `"system"`, `""` and case variants. No hand-written alias list remains in `mcp-server/src/`.
-- AC-10: `BlockerSchema` has an optional `rework_stage`, and `WorkPackageDetailSchema` has an optional `rework_requested`, both typed as pipeline types. The `blocked_by` tool input is derived from `BlockerSchema`. Existing ledgers without either field load unchanged. `PIPELINE_TYPES`, `PipelineTypeEnum` and `PipelineType` are defined in `mcp-server/src/schema/enums.ts` and re-exported unchanged from `pipeline-maps.ts`; no file under `mcp-server/src/schema/` imports from `mcp-server/src/utils/`.
+- AC-10: `BlockerSchema` has an optional `rework_stage`, and `WorkPackageDetailSchema` has an optional `rework_requested`, both typed as pipeline types. The `blocked_by` tool input is derived from `BlockerSchema`, and an unknown `blocked_by` key is accepted and not stored, as before the change. Existing ledgers without either field load unchanged. `PIPELINE_TYPES`, `PipelineTypeEnum` and `PipelineType` are defined in `mcp-server/src/schema/enums.ts` and re-exported unchanged from `pipeline-maps.ts`; no file under `mcp-server/src/schema/` imports from `mcp-server/src/utils/`.
 - AC-11: IN_PROGRESS → COMPLETE through the tool succeeds only for the last-active-stage agent, with criteria met, a most recent effective (non-auto-cancelled) last-active-stage pipeline that is PASS, freshness against the first active stage's most recent effective start (vacuous for single-stage chains and absent first-stage pipelines), no IN_PROGRESS pipeline, and `rework_requested` absent. Each refusal names its reason.
 - AC-12: COMPLETE → COMPLETE is an identity check only (terminal agent or PM) and changes no field. COMPLETE → IN_PROGRESS is allowed for the PM or the terminal agent. A Reviewer can reopen a verification-only WP; Documentation cannot.
 - AC-13: The PM can replace a `dependency` blocker with a non-dependency blocker; the assignee cannot. BLOCKED → READY through the tool is refused for non-PM callers.
@@ -549,7 +583,7 @@ The plan also turns the per-plan anchor sweep into a root script and relaxes the
 - AC-17: `ledger_update_pipeline_stages` refuses to remove a stage named by `rework_requested` or `blocked_by.rework_stage`.
 - AC-18: Auto-finalize uses the shared completion predicate and does not finalise while `rework_requested` is set; its response names the pending stage and owner.
 - AC-19: A start of the requested pipeline type increments that type's rework count exactly once, even when a direct or downstream FAIL also applies. It clears `rework_requested` only when a pipeline is appended. A refused or tripped start keeps it. This holds for both `ledger_start_pipeline` and `ledger_begin_work`.
-- AC-20: `pipeline-maps.ts` exports `validateActiveStagesStructure` (Rules 1–4), and `validateActiveStages` returns the same results as before. `wp-routing.ts` exports `targetedReworkAgent`, `findStageRoute`, `hasPendingRoleAction` (Rules 1–4 only, `{pending, reason}`), `wpClaimedDurationMs` and `wpIdleHours`. PM 3d, PM 3b, handoff step 2b and the six role engines use them; no other module restates the stage walk or the `PIPELINE_AGENT_MAP[wp.rework_requested]` lookup.
+- AC-20: `pipeline-maps.ts` exports `validateActiveStagesStructure` (Rules 1–4), and `validateActiveStages` returns the same results as before. `wp-routing.ts` exports `targetedReworkAgent`, `findStageRoute`, `hasPendingRoleAction` (Rules 1–4 only, `{pending, reason}`), `wpClaimedDurationMs` and `wpIdleHours`. PM 3d, PM 3b, handoff step 2b and the six role engines use them; no other module restates the stage walk or the `PIPELINE_AGENT_MAP[wp.rework_requested]` lookup. `pipeline-maps.ts` exports `terminalAgent`, and `workflow-helpers.ts` exports `evaluateCompletion` and `evaluateTerminalAction`. No module under `mcp-server/src/utils/` imports `status-transition.ts`, and `workflow-helpers.ts` imports neither `status-transition.ts` nor `wp-routing.ts`.
 - AC-21: Each role engine is an exported per-WP evaluator. The single-action path's characterisation tests from step 4 pass unchanged, and `getNextActionsCollector` derives its actions from the same evaluators, with no separate priority logic.
 - AC-22: Every role engine returns `REWORK` with reason "targeted rework" when `targetedReworkAgent(wp)` is that role, after CONTINUE_PIPELINE and before FAIL-driven rework.
 - AC-23: The terminal agent of any chain (Documentation, Reviewer, Release Engineer and the other roles) receives FINALIZE_WP / UPDATE_CRITERIA per §14.5/§14.5a. No FINALIZE_WP is returned while a targeted rework is pending, and `next_steps` name the terminal agent.
@@ -577,7 +611,7 @@ Every spec rule implemented here cites its section in the test name or `describe
 - `node scripts/check-spec-anchors.js` — exits 0 on `mcp-server/docs/agents/workflow-specification/` — AC-07, AC-01–AC-06
 - `cd mcp-server && npx vitest run tests/utils/workflow-manifest.test.ts` — the `spec_version` parity tests pass at 2.10.1 — AC-01
 - `node scripts/validate-workflow-manifest.js` — exits 0 — AC-01
-- Spec review (QA) — §10b.1/§10b.2/§15.4 pseudocode checked line by line against every §6.2 row (AC-02b); §6.1/§6.2/§6.3/§6.5/§10b.2/§21.21 consistency on BLOCKED → READY; §6.5 + §21.77 alias rule; §12.3c guard 6b with its table and Appendix C rows; §21.1a/§16.3d clear; §12.1 auto-finalize; §11.1.2 wording matches brief L199; §21.49 phrase gone; §14.16 present, and the 3b/3d pseudocode call it — AC-02–AC-06
+- Spec review (QA) — §10b.1/§10b.2/§15.4 pseudocode checked line by line against every §6.2 row (AC-02b); §6.1/§6.2/§6.3/§6.5/§10b.2/§21.21 consistency on BLOCKED → READY; §6.5 + §21.77 alias rule; §12.3c guard 6b with its table and Appendix C rows; §21.1a/§16.3d clear; §12.1 auto-finalize; §11.1.2 wording matches brief L199; §21.49 phrase gone; §14.16 present, and the 3b/3d pseudocode call it; the README v2.10.1 entry lists guard 6b, the alias rule and the BLOCKED → READY tightening under "New normative rules", apart from the corrections — AC-01–AC-06
 - `grep -rn "re-claiming an abandoned" mcp-server/docs/agents/workflow-specification/` — no match — AC-06
 - `node scripts/build-personas.js --check` — exits 0 after steps 3 and 16 — AC-08, AC-27
 - `mcp-server/tests/utils/role-identity.test.ts` (**new**) — `canonicalRoleName` for every manifest role in both forms; rejects `system`, case variants, `""` and unknown names; `roleInput()` rewrites long forms and passes other values through — AC-09
@@ -587,7 +621,10 @@ Every spec rule implemented here cites its section in the test name or `describe
 - `grep -rn "'Project Manager Agent'\|'Documentation Agent'" mcp-server/src` — no match outside `role-identity.ts` docs — AC-09
 - `mcp-server/tests/schema/` (existing schema tests, extended) — a WP detail without the new fields parses; `rework_stage` / `rework_requested` reject non-pipeline strings — AC-10
 - `mcp-server/tests/schema/work-package-schema.test.ts` (extended) — `PipelineTypeEnum` imported from `src/schema/enums.ts` and from `src/utils/pipeline-maps.ts` is the same object, and its options equal the manifest's `pipelines.canonical_order` — AC-10
-- `mcp-server/tests/utils/pipeline-maps.test.ts` (extended) — `validateActiveStagesStructure` returns the Rules 1–4 errors and accepts a legacy chain with a Rule 5 gap; the existing `validateActiveStages` cases pass unmodified — AC-20
+- `mcp-server/tests/utils/pipeline-maps.test.ts` (extended) — `validateActiveStagesStructure` returns the Rules 1–4 errors and accepts a legacy chain with a Rule 5 gap; the existing `validateActiveStages` cases pass unmodified; §6.2.1 `terminalAgent` returns Documentation for the default chain and an absent/null argument, Reviewer for a verification-only chain, Release Engineer for a chain ending in `release-engineering` — AC-20
+- `mcp-server/tests/utils/workflow-helpers.test.ts` (extended) — §10b.1 `evaluateCompletion`: `ok` on a complete fresh WP; each failure reason alone; several failures reported together in the fixed order (criteria first); auto-cancelled pipelines ignored. §14.5a `evaluateTerminalAction`: `null` for a non-terminal role, a non-PASS or stale last stage, and a pending targeted rework (also when criteria are unmet); UPDATE_CRITERIA when only criteria fail; FINALIZE_WP when `ok` — AC-11, AC-18, AC-20, AC-23
+- `grep -rn "status-transition" mcp-server/src/utils` and `grep -n "wp-routing\|status-transition" mcp-server/src/utils/workflow-helpers.ts` — no import of `status-transition.ts` from any utils module, and no import of either new module from `workflow-helpers.ts` — AC-20
+- `mcp-server/tests/tools/work-package.test.ts` (step 4 characterisation, kept through step 6) — a status update whose `blocked_by` carries an unknown extra key succeeds, and the stored WP has no such key — AC-10
 - `mcp-server/tests/utils/status-transition.test.ts` (**new**):
   - §21.10 / §10b.1 — terminal-agent COMPLETE on default, verification-only (Reviewer) and documentation-only chains; non-terminal agent and PM refused; last-stage FAIL refused; an auto-cancelled most recent last-stage pipeline ignored (the earlier PASS counts); an auto-cancelled first-stage start ignored by the freshness check; IN_PROGRESS pipeline present refused; stale PASS refused; vacuous freshness for single-stage and absent first-stage pipelines; refusal reasons distinct — AC-11
   - §6.2 COMPLETE → COMPLETE — PM and terminal agent accepted with no field change; others refused; criteria not re-evaluated — AC-12
@@ -643,7 +680,7 @@ Every spec rule implemented here cites its section in the test name or `describe
 | 3 | `orchestrator/docs/supervisor-routing.md` update | P06 Deferred 6 | Follows item 1 | — |
 | 4 | Persona guidance recommending `rework_stage` (Documentation, Release Engineer) and the Ledger Doctor Repair 10 ladder | P06 Deferred 7 | Excluded by the user's option (a) | Can start once this plan ships. The behaviour then exists. |
 | 5 | Verify that orchestrator dispatch prompts follow the role engine rather than re-running a stage on a re-claimed WP | P06 Deferred 8 | Belongs with item 1 | — |
-| 6 | `MAX_HANDOFF_DEPTH` divergence (spec 50, manifest 100) | P06 Deferred 9, synthesis Out-of-scope | Unrelated topic; the user's standing preference is a slim stub plan per spec divergence | Stub created: `docs/agents/plans/2026-11-25-p09-handoff-depth-ceiling/` (additive ceiling, floor removed). Runs after this plan. |
+| 6 | `MAX_HANDOFF_DEPTH` divergence (spec 50, manifest 100) | P06 Deferred 9, synthesis Out-of-scope | Unrelated topic; the user's standing preference is a slim stub plan per spec divergence | Stub created: `docs/agents/plans/2026-11-25-handoff-depth-ceiling/` (additive ceiling, floor removed). Runs after this plan. |
 | 7 | Spec-structure plan: shared "common role priorities" section for §14.2–§14.5c, and folding §13.1 step 2b into §14.1.2 3d | P06 Deferred 10, synthesis Next Step 5 | Restructures spec anchors that implementations trace to | The code side shares evaluators and the stage walk after this plan, which lowers the cost of the spec change. |
 | 8 | GUI display of `rework_stage` / `rework_requested` on the WP detail view | Found during this plan | GUI has its own manifest and no display requirement exists | Consider together with item 4. |
 | 9 | Non-PM handoff functions consulting `rework_requested` | Found during this plan | Not specified in §13.1; would need a spec change first | Reconsider if headless runs show a wasted handoff cycle after a targeted unblock. |
