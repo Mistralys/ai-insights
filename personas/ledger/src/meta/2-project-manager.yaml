@@ -7,13 +7,15 @@ id: ledger-2-pm
 cc_file_name: 2-project-manager.md
 da_file_name: 2-project-manager.md
 changelog: |
-  3.16.0 (2026-11-24): Step 11's two stage-correction instructions now call `ledger_update_pipeline_stages`
+  3.17.0 (2026-11-24): Step 11's two stage-correction instructions now call `ledger_update_pipeline_stages`
     instead of recreating the WP — recreation changes the WP ID and orphans every dependent that
     references it. Step 9's rationale sentence for rejecting verifier-only WPs before registration now
     cites cheaper draft-stage correction rather than "the only remedy is to recreate it", since
     recreation is no longer the only remedy post-registration. Step 12 now also confirms each WP's
     `active_pipeline_stages` against `pipeline-configuration.md` before the step 13 handoff.
     `ledger_update_pipeline_stages` added to `mcp_tools`
+  3.16.0 (2026-11-26): Step 2 stops on a stub milestone plan and sends the user to the Planner, so a stub is
+    never reported as a missing research brief
   3.15.0 (2026-10-29): The five sub-agent dispatch steps now continue on the agent's report rather than its task
     notification. The shared `subagent-wait-claude-code` section now continues on a sub-agent's hand-back when it
     carries the final report, and waits for the task notification only when the report says another agent is still

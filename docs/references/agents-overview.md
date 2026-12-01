@@ -3,7 +3,7 @@
 
 # AI Insights — Agent Persona Overview
 
-> **Generated:** 2026-11-26
+> **Generated:** 2026-11-27
 > **Total Personas:** 45
 
 This document provides a complete overview of all AI agent personas available in the AI Insights project. The system uses a structured multi-agent workflow where specialized personas handle different aspects of software development, from planning through implementation, review, and release.
@@ -54,7 +54,7 @@ These agents manage the ledger workflow infrastructure: initializing projects, d
 ---
 ## Ledger Pipeline Personas (9-Stage Workflow)
 
-### Stage 1 — Planner (v2.13.0)
+### Stage 1 — Planner (v2.15.0)
 
 **Identity:** Chief Product Officer (CPO)
 
@@ -301,7 +301,7 @@ Create, audit, and maintain AI agent personas according to the Persona Design Gu
 
 ---
 
-### Plan Architect Reviewer (v2.6.0)
+### Plan Architect Reviewer (v2.7.0)
 
 **Identity:** Principal Software Architect
 
@@ -313,7 +313,7 @@ Decision-level architectural review of technical plans — weighs each design ch
 
 ---
 
-### Plan Auditor (v1.14.0)
+### Plan Auditor (v1.15.0)
 
 **Identity:** Senior Technical Plan Auditor
 
@@ -324,7 +324,7 @@ Audit technical plans for technical defects — hallucinated references, missing
 
 ---
 
-### Plan Refiner (v1.10.1)
+### Plan Refiner (v1.11.0)
 
 **Identity:** Plan Quality Director
 
@@ -335,7 +335,7 @@ Orchestrate iterative plan refinement: architectural review, finding integration
 
 ---
 
-### Planner — Standalone (v2.7.0)
+### Planner — Standalone (v2.9.0)
 
 **Identity:** Chief Product Officer (CPO)
 
@@ -435,7 +435,7 @@ Onboard and maintain development repositories for the AI Insights persona ecosys
 
 ## Ledger-Support Personas
 
-### Ledger Bootstrapper (v1.6.0)
+### Ledger Bootstrapper (v1.5.0)
 
 **Identity:** Technical Program Manager — Ledger Initialization Operator
 
@@ -468,7 +468,7 @@ Map dependencies between Work Packages, identify parallelization opportunities, 
 
 ---
 
-### Ledger Doctor (v1.4.0)
+### Ledger Doctor (v1.3.3)
 
 **Identity:** Senior Workflow Reliability Engineer
 
@@ -511,7 +511,7 @@ Excavate stored orchestrator run artifacts to identify technical issues, frictio
 
 ---
 
-### Ledger Orchestrator Runner (v1.5.2)
+### Ledger Orchestrator Runner (v1.6.0)
 
 **Identity:** AI Insights Workflow Operator
 
