@@ -1,5 +1,34 @@
 # AI Insights Changelog
 
+## v2.16.0 - Task Tools, Browser CLI and Name Mapping
+> mcp v2.13.0 · personas v3.40.0
+
+**Agents can now add, find, update and delete tasks through six new MCP tools.**
+The GUI gains a Tasks tab, and a new Ledger Task Curator closes tasks a finished plan shipped.
+A new browser command lets agents drive a browser from the CLI. The persona name mapping is
+now generated and the server runs without it; after pulling, run the CLI setup once.
+
+- MCP: Added six task tools with colours, tags, ticket references, sorting and per-store storage.
+- MCP: Server and GUI start and keep running when the name-mapping file is missing.
+- MCP: Improved atomic JSON writes with retry for transient Windows rename errors.
+- MCP: Added a shared `renameWithRetry` helper for Windows file system access.
+- GUI: Added a Tasks tab to browse, search, filter, sort, create, edit and delete tasks.
+- GUI: Added a Configuration → Tasks tab for ticket base URL, default queue and page size.
+- GUI: Task list warns when a store has errors; added a global keyboard focus ring.
+- GUI: A banner offers a one-click "Build personas" when persona build output is missing.
+- CLI: Added the `ai-insights-browser` command, a Playwright browser tool with named sessions.
+- CLI: Browser tool prints absolute file paths and offers an opt-in inline page snapshot.
+- CLI: Browser `close-all` and `kill-all` now require `--force`.
+- CLI: Setup and health checks cover the browser tool; `link-cli` restores a missing command.
+- CLI: `doctor` and `setup` detect and repair a missing name-mapping file.
+- CLI: Removed the `ctx-generate` command.
+- Personas: Added Ledger Task Curator; Synthesis now reconciles tasks after archiving knowledge.
+- Personas: Browser-capable personas now drive a browser through the browser tool.
+- Build: The name-mapping file is no longer tracked in Git; it is generated per clone.
+- Build: Removed CTX generation and its tracked output and configuration.
+- Git: The pre-commit hook no longer warns about stale CTX output.
+- Docs: Manifests no longer mention CTX generation; a guard test keeps it from returning.
+
 ## v2.15.0 - Outcome Summaries and Safer Chains
 > mcp v2.12.0 · personas v3.39.0
 

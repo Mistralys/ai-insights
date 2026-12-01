@@ -21,7 +21,7 @@
 2. **`README.md` is not generated.** The `personas/ledger/README.md` is hand-authored and serves as the user-facing workflow guide. It is excluded from the build process.
 
 <a name="c2a"></a>
-3. **Directory layout — generated vs. source.** Use the auto-generated tree in `.context/personas/file-structure.md` for structural navigation. The table below clarifies which directories are generated output vs. hand-authored source:
+3. **Directory layout — generated vs. source.** Use the curated [`file-tree.md`](file-tree.md) for structural navigation. The table below clarifies which directories are generated output vs. hand-authored source:
 
    | Directory | Generated? | Purpose |
    |-----------|-----------|----------|
@@ -89,6 +89,7 @@
    | **The Acceptance Criteria Decide, Not the Title** | A work item's declared label is not evidence of what it does; its deliverables and acceptance criteria are. | Ledger Pipeline Configurator |
    | **Exploitability Outranks Category**, **A Passing Test Says Nothing About Safety**, **The Absent Control Is the Common Defect**, **Untrusted Until Validated** | The Security Auditor philosophy. Registered on first appearance rather than second, since a security suite is the likeliest place for a near-synonym to be coined independently ("Reachability Decides", "Validate at the Boundary"). **A Passing Test Says Nothing About Safety** is deliberately the *auditor's* claim about QA's scope, not a claim about test quality — the QA persona may not adopt it. | Security Auditor (ledger) |
    | **Context Completes the Insight** | A knowledge entry that cannot be acted on without its originating project has not carried its context. The Archiver applies it when deciding what narrative to commit; the Curator applies it when deciding whether a surviving entry still carries enough — same claim, opposite ends of an entry's life. The *type* of context differs by scope in both: class-of-problem framing for `global`, concrete identifiers for `repository`. | Ledger Knowledge Archiver, Ledger Knowledge Curator |
+   | **Evidence Before Closure**, **The User's Order Is Intentional**, **A Closed Task Explains Itself** | The Task Curator philosophy. A task is closed only when the synthesis shows its whole scope shipped; priority and colour are never changed unasked; every close sets `completion_source` so the task explains itself. | Ledger Task Curator |
    | **The 30-Second Rule** | A reader reaches orientation within half a minute; anything slower belongs in a deeper document. | AGENTS.md Curator, Module Intent Architect |
    | **Long-Term Stability Over Expediency** | The solution that serves the codebase as it grows is worth more than the fastest one to write now. The Developer applies it to implementation choices, the Reviewer to review findings — same claim, opposite ends of the same code. | `personas/shared/partials/developer-philosophy.md` (Developer, both suites); Reviewer (ledger) — inline, own illustration |
    | **Growth Is the Default**, **Completeness Over Deferral**, **The Practitioner's Eye** | The shared Developer philosophy. | `personas/shared/partials/developer-philosophy.md` — rendered by both the ledger and standalone Developer personas; never duplicated inline |
@@ -344,17 +345,14 @@
 <a name="generated-artefacts"></a>
 ## Generated Artefacts
 
-Several tracked files are written by build commands rather than by hand: `personas/name-mapping.json`, `.context/**`, `docs/references/agents-overview.md` and `personas/docs/audits/status.md`. The hub's [Generated Artefacts](../../../../docs/agents/project-manifest/generated-artefacts.md) document records, per file, which command writes it, what it is derived from, and when discarding a modified copy is safe or unsafe. The rules below are what follows from that table.
+Several tracked files are written by build commands rather than by hand: `docs/references/agents-overview.md` and `personas/docs/audits/status.md`. `personas/name-mapping.json` is also written by a build command, but it is not tracked — it is listed in `.gitignore` and regenerated per clone, since its `model`, `model_slug` and `cc_model` fields come from each user's gitignored model registry files. The hub's [Generated Artefacts](../../../../docs/agents/project-manifest/generated-artefacts.md) document records, per file, which command writes it, what it is derived from, and when discarding a modified copy is safe or unsafe. The rules below are what follows from that table.
 
 - Classify a modified tracked file against the hub's `generated-artefacts.md` before discarding it.
 - Follow the [Git Committer](../../../standalone/src/content/git-committer.md)'s generated-artefact rules; it is the authority for this practice. On a feature branch, leave generator drift out of every commit and revert it by path before integrating upstream. Commit a generated file whose source the branch changed together with that change.
-- Commit `.context/` output only on `main`, as its own `CTX: Updated docs` commit. On a feature branch, treat every `.context/` change as drift.
 - Never commit a generated file whose diff is only a timestamp or date.
-- Keep a runtime-coupled artefact when the branch changed its source. Regenerate `personas/name-mapping.json` with `node scripts/build-personas.js` and commit it with the persona change, since the MCP server loads it at startup.
-- Treat a `personas/name-mapping.json` diff confined to `model`, `model_slug` and `cc_model` as machine-local drift from the gitignored model registry, not as a change to commit.
-- Never revert a hand-maintained neighbour. `personas/package.json`, the output directories' `.gitkeep` files, `context.yaml`, `personas/module-context.yaml` and `personas/docs/audits/notes.md` / `annotations.json` are source.
+- `personas/name-mapping.json` is ignored, not tracked: never stage or commit it, and a missing copy after a clone or pull is routine, not a regression. Regenerate it with `node scripts/build-personas.js` (or `node scripts/cli.js setup`/`doctor`, which detect and repair the missing file); the MCP server's `getAgentNames()` loader tolerates its absence rather than requiring it at startup.
+- Never revert a hand-maintained neighbour. `personas/package.json`, the output directories' `.gitkeep` files and `personas/docs/audits/notes.md` / `annotations.json` are source.
 - Never discard by whole-tree restore. Revert by path only, since a whole-tree restore also discards uncommitted source work.
-- Run `node scripts/cli.js ctx-generate` only with the manifests, READMEs and source it imports in their intended state: it deletes `.context/` and regenerates it from them. Root `AGENTS.md` is not among its inputs.
 - When unsure whether a file is generated, leave it and ask the user.
 
 ---

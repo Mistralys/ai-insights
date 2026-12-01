@@ -1,5 +1,16 @@
 # Personas Changelog
 
+## v3.40.0 - Task Reconciliation at Synthesis, Browser Tool
+
+**Synthesis now closes finished tasks.** After the Knowledge Archiver, Synthesis dispatches the
+new Ledger Task Curator. Personas with browser access now drive a browser through the new
+browser command.
+
+- Ledger: Synthesis gained a Task Reconciliation step; closing steps are now 10, 11 and 12.
+- Ledger-Support: Added the Ledger Task Curator persona.
+- Shared: Added a Browser Tool partial covering sessions, snapshots, refs and failure detection.
+- Ledger, Standalone: Nine personas with browser access now include the Browser Tool section.
+
 ## v3.39.0 - Error-Code Tools for Developers
 
 **Developer and Web GUI Specialist, in the ledger and standalone suites alike, can now request

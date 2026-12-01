@@ -27,10 +27,13 @@ mcp-server/
 │       │   └── {slug}/              # Each repo manages its own slug namespace independently
 │       │       └── …
 │       ├── unknown/             # Fallback namespace — used when repo-root name fails slug validation
-│       └── .knowledge/          # Knowledge store — lives at {ledgerRoot}/.knowledge/; excluded from project enumeration (dot-prefix filter)
+│       ├── .knowledge/          # Knowledge store — lives at {ledgerRoot}/.knowledge/; excluded from project enumeration (dot-prefix filter)
 │           ├── .lock                              # Lock file for all knowledge write operations
 │           ├── global-insights.json               # Insights with scope: 'global' (cross-repository knowledge)
 │           └── {repo-name}-insights.json          # Insights scoped to a specific repository (scope: 'repository')
+│       └── .tasks/              # Task store — lives at {storePath}/.tasks/; own lock scope; excluded from project enumeration (dot-prefix filter)
+│           ├── .lock                              # Lock file for all task write operations
+│           └── tasks.json                         # Per-store task file { version: 1, last_updated, tasks[] }; an unreadable file is reported and never overwritten
 │
 ├── scripts/                     # Node.js utility scripts (run directly with `node`)
 │   ├── sync-version.js          # Syncs version from changelog.md → package.json
@@ -132,6 +135,8 @@ mcp-server/
 │   ├── storage/                 # File I/O abstractions
 │   │   ├── json-state-file.ts   # readJsonStateFile (missing / parsed / unparsable; other I/O errors rethrown) and keepCorruptCopy (byte-identical `.corrupt-{stamp}` copy, never renames) — shared read primitive of the error-code state files
 │   │   ├── atomic-writer.ts     # Atomic write-to-temp-then-rename
+│   │   ├── task-store.ts        # Per-store task file layer over {storePath}/.tasks/tasks.json: taskDir, taskFilePath, readTaskFile (ok | invalid; missing file = empty), mutateTaskFile (locked read-modify-write; throws TaskFileInvalidError on an unreadable file), TaskFileInvalidError; uses TaskFileSchema from schema/task.ts
+│   │   ├── task-collection.ts   # Cross-store task collection shared by MCP tools and GUI API: resolveTaskStores, resolveDefaultTaskStore, loadAllTasks, matchesFilters, listTasks, searchTasks, getTask, createTask, updateTask, deleteTask, reorderTasks; typed errors TaskNotFoundError, TaskStoreNotFoundError, TaskValidationError (re-exports TaskFileInvalidError)
 │   │   ├── file-lock.ts         # File locking with proper-lockfile; withLock(storageDir, fn); DEFAULT_LOCK_OPTIONS (frozen) + module-level activeLockOptions; __setLockRetryForTesting()/__resetLockOptionsForTesting() — @internal test-only retry-policy seam (see constraints-testing.md)
 │   │   ├── knowledge-store.ts   # KnowledgeStoreManager — all CRUD/query operations for the .knowledge/ store: addInsight, searchInsights, listInsights, updateInsight, deleteInsight, moveInsight; atomic cross-store move via single withLock(knowledgeDir()) span (WP-002); reads are lock-free (WP-001/002)
 │   │   ├── ledger-store.ts      # Central storage abstraction; exports: ImportStandaloneDetail interface (parameter type for importStandaloneProject), SlugConflictError; static methods: listAllProjects() (two-level namespace scan), detectProjectByCwd(), listProjectsByFolderNames(folderNames, ledgerRoot?) — targeted O(folders×projects) scan used by repository-context.ts; instance methods: read/write root index, WP detail, project meta, archiving, atomic sync helpers; importStandaloneProject(detail) — bootstraps a full COMPLETE standalone project record (root index + WP-001 detail + .meta.json sync + document archival) within a single lock scope
@@ -149,6 +154,7 @@ mcp-server/
 │   │   ├── error-codes.ts       # ledger_generate_error_code, ledger_list_temporary_error_codes — wires error-codes/allocator.ts and error-codes/temporary-codes.ts with real deps (live provider registry, loadErrorCodeConfig, resolveRepositoryInfo, a real setTimeout sleep, Date.now); user-level (~/.ai-insights/error-codes/), not ledger-project-scoped — accepts no project_path; exports _internal and register() (WP-010)
 │   │   ├── registry.ts          # TOOL_MODULES (every tool module's { id, register } entry) and registerAllTools(server) — the single derived source of truth for tool registration, replacing three previously hand-maintained lists (index.ts's registration calls + startup log, and schema-integrity.test.ts's import list); registerAllTools captures registered tool names by temporarily wrapping server.registerTool for the call's duration, since McpServer exposes no public API to list registered tools afterward
 │   │   ├── knowledge.ts         # ledger_add_insight, ledger_search_insights, ledger_list_insights, ledger_update_insight, ledger_delete_insight — knowledge accumulation tools; IDs are UUID v4 strings generated via crypto.randomUUID(); in multi-store mode, search/list iterate stores directly to capture owning storeId per insight (WP-001/003)
+│   │   ├── tasks.ts             # ledger_add_task, ledger_get_task, ledger_list_tasks, ledger_search_tasks, ledger_update_task, ledger_delete_task — thin wrappers over storage/task-collection.ts; optional store_id on add/list/search; colour and store validated in the handler (isError); exports _internal and register()
 │   │   ├── observations.ts      # ledger_add_observation, ledger_add_project_comment
 │   │   ├── pipeline.ts          # ledger_start_pipeline, ledger_complete_pipeline, ledger_cancel_pipeline, ledger_update_pipeline_progress
 │   │   ├── project-lifecycle.ts # ledger_detect_project, ledger_get_project_status, ledger_initialize_project, ledger_list_projects, ledger_complete_synthesis
@@ -164,9 +170,10 @@ mcp-server/
 │       ├── workflow-helpers.ts  # Shared constants and stateless helpers
 │       ├── agent-registry.ts    # Discovers VS Code agent handles and IDs
 │       ├── client-info.ts       # Module-level MCP server reference for extracting client info
-│       ├── constants.ts         # Shared constants and interfaces; derives role/pipeline constants from shared/workflow-manifest.json; loads AGENT_NAMES (TargetNames, NameMappingEntry) from personas/name-mapping.json
+│       ├── constants.ts         # Shared constants and interfaces; derives role/pipeline constants from shared/workflow-manifest.json; no file I/O — the personas/name-mapping.json loader (TargetNames, NameMappingEntry, getAgentNames()) lives in name-mapping.ts, not here
 │       ├── if-defined.ts        # ifDefined() type guard helper
 │       ├── ledger-root.ts       # resolveLedgerRoot(), projectSlugFromPath(), inferProjectRootFromPlanPath()
+│       ├── name-mapping.ts      # Tolerant, mtime-reloading loader for personas/name-mapping.json (gitignored, generated build artefact); exports resolveNameMappingPath(), getAgentNames(), isNameMappingPresent(), test-only _resetNameMappingCache(); TargetNames/NameMappingEntry interfaces; never throws — returns {} when the file is missing, malformed JSON, or not a JSON array, with deduplicated stderr warnings per failure kind
 │       ├── node-errors.ts       # isNodeError(err): err is NodeJS.ErrnoException — strictest of the five former per-file copies (typeof err.code === 'string'); hasErrorCode(err, code) — single-code narrowing idiom; shared guard consolidated from json-state-file.ts, gui/model-registry.ts, gui/config.ts, gui/log-resolver.ts, gui/api.ts
 │       ├── path-validator.ts    # Pure path-segment validation; assertSafeSegment() slug-segment predicate; no storage deps
 │       ├── project-resolver.ts  # resolveProjectPath() + formatCandidateList(); requires LedgerStore
@@ -229,7 +236,7 @@ mcp-server/
     │   ├── dialogue-qa.test.ts
     │   ├── api-dialogue-parse.test.ts  # Unit and integration tests for updated DIALOGUE_PARSE_RE / CHUNK_PARSE_RE (project- prefix support) and wpId="project" filter acceptance in handleListDialogues / handleListChunks; real temp dirs
     │   ├── project-detail-dialogues.test.ts  # jsdom + vm.runInThisContext tests for renderDialoguesSection(): empty state, project-level Source badge, WP-level source cell, chunk priority over Markdown, expand/collapse interaction, error state, table structure (column headers, grouping)
-    │   ├── handoff-config-integration.test.ts  # Integration: runtime config changes affect buildHandoffResponse
+    │   ├── handoff-config-integration.test.ts  # Integration: runtime config changes affect buildHandoffResponse; migrated to getAgentNames() (src/utils/name-mapping.ts); intentionally does not mock ledger-root.js, so its default path resolves to the real mapping produced by the pretest build
     │   ├── log-resolver.test.ts
     │   ├── api-orchestrator.test.ts  # 23 unit tests for the 4 orchestrator API handlers: planPath validation (missing, number, null, non-object body), dryRun forwarding (true/false/default), queue enrichment shape, kill result { killed: boolean }, dismiss void resolution, assertSafeQueueId guard (empty/slash/double-dot rejection)
     │   ├── api-knowledge.test.ts  # Unit tests for gui/api-knowledge.ts handlers (WP-003); imports from ../../gui/api-knowledge.js; complements knowledge-api-multi-store.test.ts
@@ -261,7 +268,7 @@ mcp-server/
     │   └── security-headers.test.ts
     │
     ├── integration/             # End-to-end workflow tests
-    │   ├── auto-handoff.test.ts
+    │   ├── auto-handoff.test.ts  # Migrated to getAgentNames() (src/utils/name-mapping.ts); includes a test mocking ledger-root.js's WORKSPACE_ROOT via vi.hoisted/vi.mock proving the auto_handoff payload is still produced and omits cc_agent_name/vs_agent_name/da_agent_name as a group, without throwing, when personas/name-mapping.json is absent
     │   └── full-workflow.test.ts
     │
     ├── schema/                  # Schema validation tests
@@ -300,6 +307,8 @@ mcp-server/
     │   ├── enrichment-resilience.test.ts
     │   ├── error-codes.test.ts      # Tests for ledger_generate_error_code and ledger_list_temporary_error_codes: final-code and temporary-code (requested/misconfigured/provider-failure) paths, cwd_path passthrough to repository resolution, MCP error only on temporary-code-store failure, secret redaction, and tool registration (WP-010)
     │   ├── knowledge-help.test.ts   # Tests for ledger_list_insights help/diagnostic tool
+    │   ├── tasks.test.ts            # Tests for the six ledger_*_task tools in tools/tasks.ts
+    │   ├── tasks-help.test.ts       # Tests that every task tool has a TOOL_HELP entry and an overview row
     │   ├── knowledge.test.ts        # Tests for ledger_add_insight, ledger_search_insights, ledger_update_insight tools
     │   ├── knowledge-multi-store.test.ts  # 10 integration tests for multi-store knowledge routing (cross-device ledger sync plan, WP-009): addInsight global scope writes to default store (AC2), addInsight repository scope routes to claiming store (AC1), unregistered repo error (AC1), searchInsights cross-store merge with dedup (AC3), listInsights cross-store merge (AC4), updateInsight and deleteInsight iterate stores to locate insight (AC5)
     │   ├── list-projects.test.ts
@@ -326,9 +335,11 @@ mcp-server/
     │
     └── utils/                   # Utility function tests
         ├── agent-registry.test.ts
+        ├── constants-no-io.test.ts  # Asserts constants.ts no longer exports AGENT_NAMES and its source no longer references createRequire or personas/name-mapping.json (no file I/O remains in constants.ts)
         ├── derive-repo-name.test.ts
         ├── if-defined.test.ts
         ├── ledger-root.test.ts
+        ├── name-mapping.test.ts  # Full state machine for src/utils/name-mapping.ts: path resolution against a mocked WORKSPACE_ROOT (ledger-root.js getter mock), present/missing/malformed/non-array handling, mtime-based reload vs. cache hit, stderr warning dedup across a missing→malformed→non-array→success→missing sequence, stdout silence
         ├── node-errors.test.ts  # Covers isNodeError (ErrnoException shape, plain Error, non-error value, non-string code) and hasErrorCode (exact match, mismatch, non-Node error, non-string code)
         ├── path-validator.test.ts
         ├── project-resolver.test.ts

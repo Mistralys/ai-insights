@@ -45,6 +45,7 @@ beforeAll(() => {
   loadScript('views/config-persona-models.js');
   loadScript('views/config-stores.js');
   loadScript('views/config-error-codes.js');
+  loadScript('views/config-tasks.js');
   loadScript('views/config.js');
 });
 
@@ -136,7 +137,7 @@ function makePersona(overrides?: Record<string, unknown>) {
 
 beforeEach(() => {
   document.body.innerHTML = '<div id="app"></div>';
-  globalThis.configDirty = { general: false, personaModels: false, modelRegistry: false, stores: false, errorCodes: false };
+  globalThis.configDirty = { general: false, personaModels: false, modelRegistry: false, stores: false, errorCodes: false, tasks: false };
   globalThis.configActiveTab = 'general';
   globalThis.API = {
     getConfig: vi.fn().mockResolvedValue(makeConfig()),
@@ -202,7 +203,7 @@ describe('CONFIG_TABS — registry shape (AC-12)', () => {
     // config.js itself owns the General tab (no separate config-general.js file).
     expect(globalThis.CONFIG_TABS.length).toBe(configModuleFiles.length + 1);
     expect(globalThis.CONFIG_TABS.map((t) => t.key).sort()).toEqual(
-      ['general', 'stores', 'personaModels', 'modelRegistry', 'errorCodes'].sort()
+      ['general', 'stores', 'personaModels', 'modelRegistry', 'errorCodes', 'tasks'].sort()
     );
   });
 
@@ -219,6 +220,8 @@ describe('CONFIG_TABS — registry shape (AC-12)', () => {
       'ecProviders', 'ecPluginDir', 'ecLoadErrors', 'ecConfig', 'ecConfigWarning', 'ecTemporaryCodes', 'ecTemporaryWarning',
       'ecVisit', 'ecSelectedProviderId', 'ecTestInFlight', 'ecSaveInFlight',
       'ecClickHandler', 'ecChangeHandler', 'ecInputHandler', 'ecSubmitHandler',
+      // config-tasks.js
+      'ctVisit', 'ctConfig', 'ctSaveInFlight', 'ctSubmitHandler', 'ctInputHandler',
     ];
     stateVars.forEach((name) => {
       const re = new RegExp('\\b' + name + '\\b');
@@ -382,6 +385,74 @@ describe('stale responses after leaving a tab (AC-13)', () => {
     expect(globalThis.pmIsBuilding).toBe(false);
     // The stale rebuild must not have re-rendered into the next tab's DOM.
     expect(contentEl().innerHTML).toBe(SENTINEL);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Persona Models <-> SetupNotices wiring (WP-004, ledger numbering)
+// ---------------------------------------------------------------------------
+
+describe('Persona Models pre-build state and SetupNotices wiring', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="config-tab-content"></div>';
+  });
+
+  afterEach(() => {
+    delete (globalThis as unknown as { SetupNotices?: unknown }).SetupNotices;
+  });
+
+  it('labels the pre-build rebuild button "Build personas" and notes the output is not in Git', () => {
+    const pmTab = findTab('personaModels');
+    pmTab.render(makeConfig(), [makeModel()], [], { persona_models: {} }); // no personas yet -> pre-build state
+
+    const btn = document.getElementById('pm-prebuild-rebuild-btn') as HTMLButtonElement;
+    expect(btn.textContent).toBe('Build personas');
+    expect(contentEl().textContent).toContain('generated locally, not in Git');
+  });
+
+  it('a successful rebuild calls SetupNotices.refresh() when the global module is present', async () => {
+    const pmTab = findTab('personaModels');
+    pmTab.render(makeConfig(), [makeModel()], [makePersona()], { persona_models: {} });
+
+    const refresh = vi.fn();
+    (globalThis as unknown as { SetupNotices: { refresh: () => void } }).SetupNotices = { refresh };
+
+    globalThis.API.rebuildPersonas = vi.fn().mockResolvedValue({});
+    (document.getElementById('pm-rebuild-btn') as HTMLButtonElement).dispatchEvent(new Event('click', { bubbles: true }));
+    await flushPromises();
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('a successful rebuild does not throw when SetupNotices is absent (guarded by window.SetupNotices)', async () => {
+    const pmTab = findTab('personaModels');
+    pmTab.render(makeConfig(), [makeModel()], [makePersona()], { persona_models: {} });
+
+    expect((globalThis as unknown as { SetupNotices?: unknown }).SetupNotices).toBeUndefined();
+
+    globalThis.API.rebuildPersonas = vi.fn().mockResolvedValue({});
+    (document.getElementById('pm-rebuild-btn') as HTMLButtonElement).dispatchEvent(new Event('click', { bubbles: true }));
+    await expect(flushPromises()).resolves.toBeUndefined();
+
+    expect(globalThis.pmIsBuilding).toBe(false);
+  });
+
+  it('a rebuild that settles after the tab was left (without discarding) still calls SetupNotices.refresh()', async () => {
+    const pmTab = findTab('personaModels');
+    pmTab.render(makeConfig(), [makeModel()], [makePersona()], { persona_models: {} });
+
+    const refresh = vi.fn();
+    (globalThis as unknown as { SetupNotices: { refresh: () => void } }).SetupNotices = { refresh };
+
+    const def = deferred<unknown>();
+    globalThis.API.rebuildPersonas = vi.fn().mockReturnValue(def.promise);
+    (document.getElementById('pm-rebuild-btn') as HTMLButtonElement).dispatchEvent(new Event('click', { bubbles: true }));
+
+    pmTab.leave(false); // visit token now stale, state preserved (not discarded)
+    def.resolve({});
+    await flushPromises();
+
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
 

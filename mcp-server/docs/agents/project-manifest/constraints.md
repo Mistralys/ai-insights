@@ -514,8 +514,10 @@ npm run sync-version
 
 ### Runtime Config Is Read From an In-Memory Cache
 
-**Rule:** `gui-config.json` is the single source of truth for runtime-adjustable settings (`auto_handoff_enabled`, `max_handoff_depth`). The following apply:
+**Rule:** `gui-config.json` is the single source of truth for runtime-adjustable settings (`auto_handoff_enabled`, `max_handoff_depth`, and the task settings `tasks_ticket_base_url`, `tasks_ticket_queue`, `tasks_page_size`). The following apply:
 
+- The `tasks_*` keys are flat (not a nested object) because `writeConfig()` merges shallowly. Read them only through `getTaskSettings()`, never by accessing the keys directly.
+- `DEFAULT_CONFIG` is derived from the schema (`GuiConfigSchema.parse({})`). Declare a new key's default once, in `GuiConfigSchema`; do not maintain a separate literal.
 - The MCP server (`index.ts`) and GUI server (`gui/server.ts`) **both** must call `readConfigFromDisk()` at startup and `startConfigWatcher()` to begin monitoring.
 - `getConfig()` **MUST NOT** read from disk — it returns from the in-memory singleton cache only.
 - The `FSWatcher` must be closed via `stopConfigWatcher()` during graceful shutdown and in test teardown.
@@ -666,7 +668,7 @@ Some files under `mcp-server/` are written by build and test commands rather tha
 - Classify a modified tracked file against the hub's `generated-artefacts.md` before discarding it.
 - On a feature branch, revert generator drift by path (a `package.json` diff limited to `version`) before integrating upstream.
 - Keep a `package.json` `version` change when the branch edited `changelog.md`; run `npm run sync-version` and commit it with that change.
-- Never revert a hand-maintained neighbour such as `module-context.yaml` or `package-lock.json` as build noise.
+- Never revert a hand-maintained neighbour such as `package-lock.json` as build noise.
 - Never discard by whole-tree restore. Revert by path only, since a whole-tree restore also discards uncommitted source work.
 - Expect `npm test` to rebuild persona output through its `pretest` hook and possibly rewrite `personas/name-mapping.json`; classify that file against the hub document.
 - When unsure whether a file is generated, leave it and ask the user.
