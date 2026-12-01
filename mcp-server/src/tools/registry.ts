@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as projectLifecycleTools from './project-lifecycle.js';
 import * as workPackageTools from './work-package.js';
+import * as workPackageAdminTools from './work-package-admin.js';
 import * as pipelineTools from './pipeline.js';
 import * as beginWorkTools from './begin-work.js';
 import * as observationTools from './observations.js';
@@ -14,33 +15,32 @@ import * as errorCodesTools from './error-codes.js';
 import * as taskTools from './tasks.js';
 
 /**
- * The single, derived source of truth for "which tool modules does this
- * server register", replacing three previously hand-maintained lists:
- * `index.ts`'s registration calls, its startup log literal, and
- * `schema-integrity.test.ts`'s import list (the latter had already drifted
- * — it omitted `ping.ts` and `standalone-import.ts`).
- *
- * `help-content.ts` is deliberately excluded: it is data-only
- * (`TOOL_HELP`) and exports no `register` function.
- *
- * `workflow.ts` is one entry covering two source files
- * (`workflow-next-action.ts`, `workflow-handoff.ts`) that each contain
- * their own `server.registerTool(` call — `workflow.ts` only delegates to
- * both. `tool-registry.test.ts` verifies completeness by scanning every
- * `src/tools/*.ts` file for `server.registerTool(` call sites directly,
- * so this delegation is transparent to that check: it does not require a
- * 1:1 file-to-registry-entry mapping, only that every tool name found in
- * source ends up registered when `registerAllTools` runs.
+ * A tool module is any module exporting a `register(server: McpServer): void`
+ * function that calls `server.registerTool(...)` one or more times to
+ * install its MCP tools.
  */
-export interface ToolModuleEntry {
-  /** A short identifying label for this registry entry — not an MCP tool name. Used only for readability when debugging `TOOL_MODULES` itself. */
+export interface ToolModule {
+  /** Identifier for diagnostics and duplicate-module detection. */
   id: string;
-  register(server: McpServer): void;
+  /** Registers this module's tools against the given server. */
+  register: (server: McpServer) => void;
 }
 
-export const TOOL_MODULES: readonly ToolModuleEntry[] = [
+/**
+ * The full, ordered set of tool modules registered by the MCP server at
+ * startup. This is the single source of truth for which modules contribute
+ * tools: `index.ts`'s startup log, `tests/tools/registry.test.ts`,
+ * and `tests/tools/schema-integrity.test.ts` all derive their expectations
+ * from this list instead of maintaining their own hand-written copies.
+ *
+ * Frozen via `Object.freeze` to catch accidental runtime mutation. A new
+ * tool module is added here as a single line; `registry.test.ts` fails
+ * if a module that calls `server.registerTool` is left out.
+ */
+export const TOOL_MODULES: readonly ToolModule[] = Object.freeze([
   { id: 'project-lifecycle', register: projectLifecycleTools.register },
   { id: 'work-package', register: workPackageTools.register },
+  { id: 'work-package-admin', register: workPackageAdminTools.register },
   { id: 'pipeline', register: pipelineTools.register },
   { id: 'begin-work', register: beginWorkTools.register },
   { id: 'observations', register: observationTools.register },
@@ -52,47 +52,48 @@ export const TOOL_MODULES: readonly ToolModuleEntry[] = [
   { id: 'standalone-import', register: standaloneImportTools.register },
   { id: 'error-codes', register: errorCodesTools.register },
   { id: 'tasks', register: taskTools.register },
-];
+]);
 
 /**
- * Registers every tool module in {@link TOOL_MODULES} on `server`, and
- * returns the full, duplicate-free list of MCP tool names that were
- * registered — in registration order.
+ * Registers every tool module's tools against `server`, recording each
+ * registered tool name in registration order as it forwards the call
+ * through to the real `server.registerTool`.
  *
- * Tool names are captured by temporarily wrapping `server.registerTool`
- * for the duration of this call, rather than requiring each tool module to
- * separately report the names it registers. `McpServer` exposes no public
- * API to list registered tools after the fact (`_registeredTools` is
- * private), so this is the only way to derive the name list without
- * changing every tool module's `register()` signature.
+ * This uses only the public `registerTool(name, config, handler)` signature
+ * — it does not depend on any MCP SDK internals, so it keeps working across
+ * SDK upgrades that change how tools are stored internally.
+ *
+ * @param server MCP server instance to register tools on.
+ * @param modules Tool modules to register, in order. Defaults to
+ *   {@link TOOL_MODULES}; tests pass a synthetic subset to exercise ordering
+ *   and duplicate-detection without depending on the real tool set.
+ * @returns The registered tool names, in the order `registerTool` was
+ *   called.
+ * @throws {Error} If the same tool name is registered more than once, with
+ *   the message `Duplicate tool registration: <name>`.
  */
-export function registerAllTools(server: McpServer): string[] {
+export function registerAllTools(
+  server: McpServer,
+  modules: readonly ToolModule[] = TOOL_MODULES
+): string[] {
   const names: string[] = [];
+  const seen = new Set<string>();
 
-  // `registerTool` is a plain prototype method, so shadowing it on the
-  // instance for the duration of this call — then restoring the exact same
-  // original function reference — is safe and leaves the server object
-  // identical (by reference, not just behaviour) to how it was found.
-  const original = server.registerTool;
-  const capturing = ((name: string, ...rest: unknown[]): unknown => {
-    names.push(name);
-    return (original as (...args: unknown[]) => unknown).apply(server, [name, ...rest]);
-  }) as typeof server.registerTool;
+  // Minimal recording shim: only `registerTool` is ever called by tool
+  // modules during registration, so only it needs to be intercepted here.
+  const recordingServer = {
+    registerTool(name: string, config: unknown, handler: unknown): unknown {
+      if (seen.has(name)) {
+        throw new Error(`Duplicate tool registration: ${name}`);
+      }
+      seen.add(name);
+      names.push(name);
+      return (server.registerTool as (...args: unknown[]) => unknown)(name, config, handler);
+    },
+  } as unknown as McpServer;
 
-  (server as unknown as { registerTool: typeof server.registerTool }).registerTool = capturing;
-
-  try {
-    for (const mod of TOOL_MODULES) {
-      mod.register(server);
-    }
-  } finally {
-    (server as unknown as { registerTool: typeof server.registerTool }).registerTool = original;
-  }
-
-  const uniqueNames = new Set(names);
-  if (uniqueNames.size !== names.length) {
-    const duplicates = names.filter((name, index) => names.indexOf(name) !== index);
-    throw new Error(`registerAllTools: duplicate tool name(s) registered: ${[...new Set(duplicates)].join(', ')}`);
+  for (const mod of modules) {
+    mod.register(recordingServer);
   }
 
   return names;

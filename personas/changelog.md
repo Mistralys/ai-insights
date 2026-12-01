@@ -2,6 +2,11 @@
 
 ## v3.41.0 - **WIP; UNRELEASED**
 
+- Project Manager: Gained a stage-parity check and the new PM-only `ledger_update_pipeline_stages`
+  repair path for a work package whose stage list was mis-transcribed at creation.
+- Ledger Bootstrapper: Verifies a work package's registered stage list against its source
+  `pipeline-configuration.md` before claiming begins, instead of trusting the create call.
+- Ledger Doctor: Diagnoses pipeline-stage drift and applies the same repair path.
 - Ledger, Standalone: Planner splits requests over 14 WPs into milestones, MS01 planned in full.
 - Ledger, Standalone: Planner integrates a synthesis' follow-ups into a named plan.
 - Ledger, Standalone: Planner gains a Stub Finalization mode and keeps milestone numbers stable.

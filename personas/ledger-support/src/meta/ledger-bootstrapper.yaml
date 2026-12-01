@@ -7,6 +7,10 @@ cc_file_name: ledger-bootstrapper.md
 audit_guide_version: "3.4"
 audit_date: "2026-08-28"
 changelog: |
+  1.6.0 (2026-10-16): Step 4 gained a stage-parity check — calls `ledger_list_work_packages` and diffs
+    each WP's `active_pipeline_stages` against its Per-WP Stage Configuration table row, correcting any
+    mismatch immediately via `ledger_update_pipeline_stages` rather than registering a WP with the wrong
+    stage list; the Step 5 report gained a mandatory Stage parity slot
   1.5.0 (2026-10-15): Registers WPs in ascending number order instead of phase order, verifies in Step 1
     that every dependency points to a lower number, and stops at the first failed call or ID mismatch
     instead of continuing; phase-order registration let ledger IDs drift from the draft numbers while

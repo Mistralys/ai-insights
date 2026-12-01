@@ -537,7 +537,7 @@ async function cmdGui(args) {
   return exitCode.then(code => { process.exit(code); });
 }
 
-function cmdBuildMaintain(args) {
+async function cmdBuildMaintain(args) {
   const syncCode = runScript('node', [path.join(MCP_SERVER_DIR, 'scripts', 'sync-version.js'), ...args], { cwd: WORKSPACE_ROOT });
   if (syncCode !== 0) process.exit(syncCode);
   syncRootVersion();

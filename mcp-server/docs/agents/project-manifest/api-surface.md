@@ -171,7 +171,7 @@ Imports a completed standalone developer plan execution into the project ledger.
 }
 ```
 
-**Implementation:** `src/tools/standalone-import.ts` — registered via `standaloneImportTools.register(server)` in `src/index.ts`.
+**Implementation:** `src/tools/standalone-import.ts` — registered via the `standalone-import` entry in `TOOL_MODULES` (`src/tools/registry.ts`), invoked by `registerAllTools(server)` in `src/index.ts`.
 
 ---
 
@@ -211,7 +211,7 @@ Updates the `outcome_summary` and archived `synthesis.md` for a project the ledg
 }
 ```
 
-**Implementation:** `src/tools/standalone-import.ts` — registered via `standaloneImportTools.register(server)` in `src/index.ts`.
+**Implementation:** `src/tools/standalone-import.ts` — registered via the `standalone-import` entry in `TOOL_MODULES` (`src/tools/registry.ts`), invoked by `registerAllTools(server)` in `src/index.ts`.
 
 ---
 
@@ -333,6 +333,7 @@ The `agent` field is required because the server checks which persona is attempt
 
 **PM-only tool (§16.3b).** Resets the `rework_counts[pipeline_type]` counter on the specified work package to `0`. Records an audit project comment with `type: 'rework_reset'` and `priority: 'high'` on the root index.
 
+- **PM-only guard first:** `requirePmRole` is the handler's first statement, rejecting a non-PM caller before `resolveProjectPath` or any disk I/O — the order shared by all four PM-only tools in this module.
 - **No-op guard:** If the counter is already `0` or absent, the tool returns a no-op message — no file is written.
 - **Reason required:** `reason` must be a non-empty, non-whitespace string; enforced entirely by the Zod schema (`.trim().min(1)`) — whitespace-only strings are trimmed then rejected before reaching the handler.
 - **Audit trail:** On reset, appends `{ type: 'rework_reset', priority: 'high', agent: 'Project Manager', note: 'Reset rework count for <type> on <WP-###> from <N> to 0. Reason: <reason>' }` to `root.project_comments`.
@@ -352,6 +353,7 @@ The `agent` field is required because the server checks which persona is attempt
 
 **PM-only administrative bypass tool (§16.3d, §21.1a).** Recovers a CANCELLED work package to READY or BLOCKED, bypassing the normal terminal state machine. Mirrors the `ledger_reset_rework_count` pattern: targeted escape hatch with mandatory audit trail.
 
+- **PM-only guard first:** `requirePmRole` runs before `resolveProjectPath` or any disk I/O.
 - **Precondition guard:** Target WP must be in `CANCELLED` status. Non-CANCELLED WPs return an error without modifying state (checked atomically inside the write lock — no TOCTOU).
 - **Dep-aware initial status:** Inside the atomic write, `canStartWorkPackage` determines the recovery status. If all upstream dependencies are `COMPLETE`, WP transitions to `READY`; otherwise `BLOCKED` with a `dependency` blocker.
 - **Atomic side effects (inside `updateWorkPackageWithSync`):**
@@ -388,11 +390,40 @@ The `agent` field is required because the server checks which persona is attempt
 - **Supported operations:**
   - `remove` — removes the first criterion whose `criterion` field exactly matches `criterion`. Throws if not found.
   - `modify_text` — replaces the `criterion` text of the first match for `old_criterion` with `new_criterion`. Preserves the existing `met` value (only the text changes, not the evaluation state). Throws if not found or if `new_criterion` is empty/whitespace.
-- **Guards:**
-  - Rejects `CANCELLED` work packages.
-  - Rejects any operation batch that would leave zero criteria after all operations are applied.
-  - Rejects non-PM callers (guard fires before acquiring the file lock).
-  - Each `new_criterion` string must be non-empty and non-whitespace.
+- **Guards (evaluated in this order):**
+  1. Rejects non-PM callers — `requirePmRole` is the handler's first statement, before `resolveProjectPath` or any disk I/O.
+  2. Rejects `CANCELLED` work packages.
+  3. Rejects any operation batch that would leave zero criteria after all operations are applied.
+  4. Each `new_criterion` string must be non-empty and non-whitespace.
+
+#### `ledger_update_pipeline_stages`
+
+```typescript
+(args: {
+  project_path?: string; // fallback — use only if already known from a previous tool response
+  cwd_path?: string; // preferred — auto-detects project
+  work_package_id: string; // WP-### format
+  agent_role: string;      // Must be "Project Manager"
+  stages: string[];        // min 1 — the complete replacement active_pipeline_stages list, not an add/remove delta
+  reason: string;          // Non-empty, non-whitespace; stored in audit trail
+}) => Promise<MCPResult>
+```
+
+**PM-only tool.** Replaces a work package's entire `active_pipeline_stages` list in place, under seven ordered guards (the first six reject; the seventh is a companion mutation). See [Workflow Specification §12.3c](../workflow-specification/operations.md#123c-updatepipelinestages) and [§21.75](../workflow-specification/edge-cases.md#2175-mid-flight-pipeline-stage-adjustment) for the full guard rationale and the reopen-then-restage recovery sequence; see [Flow W](data-flows.md#flow-w-mid-flight-pipeline-stage-adjustment) for the data-flow diagram.
+
+- **Guards, in evaluation order:**
+  1. `agent_role` must be `"Project Manager"` — rejected via `requirePmRole` before any disk I/O.
+  2. `validateActiveStages(stages)` — the same structural + fail-route validation used at WP creation (non-empty, known names, no duplicates, canonical order, Rule 5 fail-route coverage), reused unchanged. Hard errors reject on `errors[0]`; soft warnings (e.g. a single-stage list) are returned in the response without blocking the write.
+  3. `wp.status` must not be `CANCELLED` — a terminal WP has no pipeline left to configure.
+  4. `wp.status` must not be `COMPLETE` — rejected with a message naming `ledger_update_work_package_status` (COMPLETE → IN_PROGRESS) as the required first step. Checked **ahead of** guard 6 so a COMPLETE WP always gets the reopen instruction, even when its requested list also removes an already-passed stage.
+  5. No pipeline may currently be `IN_PROGRESS` — rejected, naming the running pipeline type. The PM must cancel it first via `ledger_cancel_pipeline`.
+  6. No removed stage may have a non-`auto_cancelled` pipeline record — removing a stage that actually ran would hide its history from the GUI (which derives its chips from the active list) while the pipeline record stays on disk. A never-run stage may always be removed.
+  7. *(companion mutation, not a rejection)* If a removed stage was owned (via `PIPELINE_AGENT_MAP`) by `wp.assigned_to`'s role, `assigned_to` is nulled on both the WP detail and the matching root-summary field in the same write — otherwise the WP would carry a stale assignment invisible to every role's `ledger_get_next_action` handler.
+- **Dual-document write:** `wp.active_pipeline_stages` and the matching root-index summary field are written inside one `updateWorkPackageWithSync` call, which also recomputes `passed_stages` / `progress_pct` from the new list as part of the same shared write path — no separate recomputation step.
+- **Audit trail:** Every successful call appends exactly one `{ type: 'pipeline_stages_updated', priority: 'high', agent: 'Project Manager' }` project comment naming the previous list, the new list, the supplied `reason`, and whether `assigned_to` was cleared.
+- **`rework_counts` is never modified** by this tool. If any counter is at or above `MAX_REWORK_COUNT`, the response's next-step guidance names `ledger_reset_rework_count` as a separate, deliberate follow-up call — re-staging alone does not unstick a tripped counter.
+- **Response fields:** `message`, `work_package_id`, `previous_stages`, `new_stages`, `warnings`, `next_step`.
+- **Use case:** Fixes a work package registered with the wrong stage list (e.g. a security-sensitive WP missing `security-audit`) in place, without cancelling and recreating it — which would orphan every WP depending on its ID.
 
 ---
 
@@ -418,7 +449,7 @@ The `agent` field is required because the server checks which persona is attempt
 
 **Other statuses (`COMPLETE`, `BLOCKED`, etc.):** Rejected with a descriptive error.
 
-**Pipeline start phase:** Applies the same pipeline ordering, duplicate IN_PROGRESS rejection, rework detection, circuit breaker, revalidation guard, and `agent_role` ownership validation as `ledger_start_pipeline`. A `[PM Override]` marker is added when `agent_role: 'Project Manager'`.
+**Pipeline start phase:** Calls the same shared `applyPipelineStart()` helper (`src/utils/pipeline-start.ts`) as `ledger_start_pipeline` — pipeline ordering, duplicate IN_PROGRESS rejection, rework detection, circuit breaker (including the persisted trip: a refused start whose increment reaches the maximum still persists the counter and the claim, with no pipeline appended), revalidation guard, and `agent_role` ownership validation are no longer two drifted copies. The prerequisite lookup excludes `auto_cancelled` pipelines (§21.27). A `[PM Override]` marker is added when `agent_role: 'Project Manager'`.
 
 **Response:** Same shape as `ledger_start_pipeline` (updated WP detail + pipelines) with an additional `claimed: boolean` field.
 
@@ -438,11 +469,13 @@ Starts a new pipeline for a work package. The `type` field is validated by `Pipe
 
 **`agent_role` is required (§52).** Must match the pipeline type’s owner role per `PIPELINE_AGENT_MAP`: `"Developer"` for `implementation`, `"QA"` for `qa`, `"Reviewer"` for `code-review`, `"Documentation"` for `documentation`. **Exception:** `agent_role: 'Project Manager'` bypasses the role check for any pipeline type and adds a `[PM Override]` marker to the pipeline summary.
 
+**Shared guard implementation:** The ordering, duplicate, rework-detection, circuit-breaker and revalidation guards below (everything except the top-level handler's own `resolveProjectPath()` / `LedgerStore` setup and `isPmOverride` pipeline-summary tagging) live in a single function, `applyPipelineStart()` (`src/utils/pipeline-start.ts`), called from inside this tool's `updateWorkPackageWithSync` updater. `ledger_begin_work` calls the same function from its own updater — see its entry above.
+
 **Pipeline ordering (§8.2):** Enforces `implementation` → `qa` → `code-review` → `documentation` order (legacy 4-stage default). Dynamic ordering via per-WP `active_pipeline_stages` is supported. Checks the **most recent** prerequisite pipeline entry via `.at(-1)` — a historical PASS followed by a subsequent FAIL is treated as unmet. Returns a descriptive error if the prerequisite is absent or not PASS.
 
 **Rework detection:** A rework is detected when either (a) the most recent same-type completed pipeline has `FAIL` status (**direct rework**) or (b) a prerequisite pipeline type was reworked after the last PASS of the current type (**downstream rework**). Auto-cancelled pipelines (`.auto_cancelled === true`) are excluded from rework detection in both cases. When rework is detected, `rework_counts[type]` is incremented.
 
-**Rework circuit breaker:** The effective count is `rework_counts?.[type] ?? 0`. If this value reaches `MAX_REWORK_COUNT` (default: 5, from `workflow-helpers.ts`), the call is rejected with an error guiding the caller to cancel or restructure the WP.
+**Rework circuit breaker:** The effective count is `rework_counts?.[type] ?? 0`. If this value reaches `MAX_REWORK_COUNT` (default: 5, from `workflow-helpers.ts`), the call is rejected with an error guiding the caller to cancel or restructure the WP. When the increment itself reaches the maximum, the refusal persists `rework_counts[type]` at the maximum (no pipeline appended, `assigned_to` unchanged) so the limit is recorded and the recommendation engine surfaces `BLOCK_FOR_REWORK_LIMIT` / `REVIEW_REWORK_LIMIT` (PM review path); if the stored count is already at or above the maximum, nothing is written.
 
 **Revalidation guard:** After rework detection, `checkRevalidationGuard()` is called. If a prior PASS of the prerequisite pipeline has become stale relative to upstream rework, the guard fires and rejects the start with a descriptive explanation.
 
@@ -676,7 +709,7 @@ Lightweight health check — verifies MCP server reachability and detects stale 
 
 **Stale detection:** Compares `SERVER_VERSION` (captured at module load / process startup) against `readPackageVersion()` (re-reads `package.json` from disk on each call). If they differ, the dist was rebuilt but the process was not restarted. When `readPackageVersion()` throws (e.g., `package.json` momentarily absent during a rebuild), `stale` is `null` and `stale_detail` explains the I/O failure — the error is never propagated as an opaque MCP error.
 
-**Implementation:** `src/tools/ping.ts` — registered via `pingTools.register(server)` in `src/index.ts`.
+**Implementation:** `src/tools/ping.ts` — registered via the `ping` entry in `TOOL_MODULES` (`src/tools/registry.ts`), invoked by `registerAllTools(server)` in `src/index.ts`.
 
 ---
 
@@ -763,6 +796,13 @@ Returns usage documentation, examples, and required parameters for all ledger to
 
 Help content is sourced from `src/tools/help-content.ts` (`TOOL_HELP` map). The tool is stateless and has no side effects.
 
+**Completeness guarantee:** `tests/tools/help-content-coverage.test.ts` derives the full registered
+tool-name list from `registerAllTools()`/`TOOL_MODULES` (`src/tools/registry.ts`) at test time and
+fails the build if any registered tool other than `ledger_help` itself is missing a `TOOL_HELP`
+entry or an overview-table row, or if a `TOOL_HELP` key names no registered tool. This replaced a
+review-time habit (reviewers flagged the same four missing entries across several review cycles)
+with a structural guarantee that holds for every future tool addition.
+
 ---
 
 ### Repository Context Tools
@@ -820,7 +860,7 @@ In single-store / legacy mode (no `stores.json`), `isMultiStore` is `false` and 
 
 **Insight sourcing:** When `include_insights` is `true` (default), up to 20 global insights and all repository-scoped insights for `repository_name` are fetched in parallel and merged into `relevant_insights[]`. The result is deduplicated by `id` (global insights take precedence; first-seen wins), so an insight that appears in both stores is returned exactly once, with the global copy preserved. Two helper functions handle repository-scoped lookup with the same error-handling contract: `safeListRepositoryInsights()` (single-store, legacy mode) and `safeListAllStoreRepositoryInsights()` (multi-store mode, WP-008). Both helpers suppress slug-validation errors (invalid `SLUG_REGEX` names and the reserved name `"global"`) and return `[]` for those cases; genuine I/O errors (e.g. `EACCES`, `EIO`) are **re-thrown** so they surface as tool errors rather than silently returning an empty result. Any future helper of this type must preserve both invariants.
 
-**Implementation:** `src/tools/repository-context.ts` — registered via `repositoryContextTools.register(server)` in `src/index.ts`.
+**Implementation:** `src/tools/repository-context.ts` — registered via the `repository-context` entry in `TOOL_MODULES` (`src/tools/registry.ts`), invoked by `registerAllTools(server)` in `src/index.ts`.
 
 ---
 
@@ -4850,7 +4890,7 @@ Consumers: `src/storage/json-state-file.ts`, `src/gui/config.ts`, `src/gui/log-r
 
 Tool modules expose internal helpers and constants to unit tests via one of three patterns:
 
-- **`pipeline.ts`**, **`work-package.ts`**, **`project-lifecycle.ts`**, and **`observations.ts`**: use a manual `export const _internal = { ... }` object. Tests import with `import { _internal } from <module>.js`. In `pipeline.ts` and `observations.ts` the Zod schemas are included in `_internal` (alongside routing constants and helpers) — there is no separate `_schemas` export. See §53 in `constraints.md`.
+- **`pipeline.ts`**, **`work-package.ts`**, **`work-package-admin.ts`**, **`project-lifecycle.ts`**, and **`observations.ts`**: use a manual `export const _internal = { ... }` object. Tests import with `import { _internal } from <module>.js`. In `pipeline.ts` and `observations.ts` the Zod schemas are included in `_internal` (alongside routing constants and helpers) — there is no separate `_schemas` export. See §53 in `constraints.md`.
 - **Workflow sub-modules**: helpers and constants are exported directly as named exports. Tests use direct named imports from the defining module (e.g. `import { getDeveloperAction } from workflow-next-action.js`). `workflow.ts` re-exports all symbols for backward compatibility, but tests should prefer importing from the defining module.
 
 **These internal exports are not part of the public API — do not call them from production code.**
@@ -4985,20 +5025,87 @@ export const _internal: {
     args: UpdateWorkPackageStatusArgs,
     _ledgerRoot?: string
   ) => Promise<MCPResult>;
-  // Core implementation of ledger_reset_rework_count (PM-only). Same _ledgerRoot
-  // guard as createWorkPackage (§58).
+};
+```
+
+> **Note:** The PM-only administrative tools (`ledger_reset_rework_count`, `ledger_reopen_cancelled_wp`, `ledger_update_acceptance_criteria`) moved out of this module into `src/tools/work-package-admin.ts` — see the dedicated section below. A fourth PM-only tool, `ledger_update_pipeline_stages`, was added directly to that module rather than here. `propagateDependencyReblock` stays here (above) and is now exported for that module to import.
+
+### `src/tools/work-package-admin.ts` — PM-only administrative tools
+
+PM-only escape hatches for correcting ledger state that the normal WP lifecycle (claim → pipelines → status transitions, owned by `work-package.ts`) has no path to fix on its own. None of the normal WP flow touches this module. Imports `propagateDependencyReblock` from `work-package.ts` rather than duplicating it — the only shared logic between the two modules.
+
+All four tools below reject a non-PM `agent_role` via `requirePmRole()` as the handler's first
+statement, before `resolveProjectPath` or any other disk I/O — a unified guard order (the
+`pm-only-guard-order` rework). `requirePmRole`'s rejection text is unaffected by this ordering.
+
+```typescript
+export const _internal: {
+  // Core implementation of ledger_reset_rework_count (PM-only). requirePmRole()
+  // runs first; resolveProjectPath() and the createWorkPackage-style _ledgerRoot
+  // guard (§58) follow.
   resetReworkCount: (
     args: ResetReworkCountArgs,
     _ledgerRoot?: string
   ) => Promise<MCPResult>;
-  // Core implementation of ledger_update_acceptance_criteria (PM-only). Same
-  // _ledgerRoot guard as createWorkPackage (§58).
+  // Core implementation of ledger_reopen_cancelled_wp (PM-only). requirePmRole()
+  // runs first, before any disk I/O. Requires a CANCELLED precondition;
+  // transitions to READY or BLOCKED depending on canStartWorkPackage(); clears
+  // assigned_to and rework_counts; invalidates synthesis; fires
+  // propagateDependencyReblock() post-write to cascade-reblock downstream
+  // dependents.
+  reopenCancelledWp: (
+    args: ReopenCancelledWpArgs,
+    _ledgerRoot?: string
+  ) => Promise<MCPResult>;
+  // Core implementation of ledger_update_acceptance_criteria (PM-only).
+  // requirePmRole() runs first; resolveProjectPath() and the createWorkPackage-
+  // style _ledgerRoot guard (§58) follow.
   updateAcceptanceCriteria: (
     args: UpdateAcceptanceCriteriaArgs,
     _ledgerRoot?: string
   ) => Promise<MCPResult>;
+  // Core implementation of ledger_update_pipeline_stages (PM-only). Rejects via
+  // requirePmRole() before any disk I/O, then validateActiveStages() before
+  // project resolution — both guards run ahead of createWorkPackage's single
+  // _ledgerRoot guard (§58). Replaces the WP's whole active_pipeline_stages list
+  // under seven ordered guards; see the dedicated tool entry above and Flow W in
+  // data-flows.md for the full guard sequence.
+  updatePipelineStages: (
+    args: UpdatePipelineStagesArgs,
+    _ledgerRoot?: string
+  ) => Promise<MCPResult>;
 };
+
+// Registers all four tools above via server.registerTool() inside register(server).
+export function register(server: McpServer): void;
 ```
+
+### `src/utils/pipeline-start.ts` — shared pipeline-start guard chain
+
+```typescript
+export interface PipelineStartRequest {
+  wp: WorkPackageDetail;   // mutated in place on success/trip
+  root: RootIndex;         // mutated in place on success/trip
+  workPackageId: string;   // used verbatim in error messages
+  type: PipelineType;
+  agentRole: string;       // 'Project Manager' triggers PM Override
+}
+
+export type PipelineStartOutcome =
+  | { kind: 'started' }
+  | { kind: 'tripped'; message: string };
+
+// Applies the full pipeline-start guard chain (role/PM-override, IN_PROGRESS
+// status, active-stage membership, duplicate IN_PROGRESS, prerequisite +
+// revalidation, rework-count increment, circuit breaker) to request.wp /
+// request.root in place. Throws Error for any rejected guard (the caller's
+// enclosing updateWorkPackageWithSync aborts the write, so nothing is
+// persisted). On success, appends the new pipeline and updates assigned_to
+// on both the WP detail and its root-index summary row.
+export function applyPipelineStart(request: PipelineStartRequest): PipelineStartOutcome;
+```
+
+**Single source of truth for both start paths:** `startPipeline()` (`src/tools/pipeline.ts`, backing `ledger_start_pipeline`) and `beginWork()` (`src/tools/begin-work.ts`, backing `ledger_begin_work`) both call `applyPipelineStart()` from inside their own `updateWorkPackageWithSync` updater callback — replacing two previously hand-maintained ~90-line copies of the guard chain that had already drifted in guard order (duplicate-check vs. active-stage-check). `tests/utils/pipeline-start.test.ts` unit-tests the function directly; `tests/tools/start-path-parity.test.ts` exercises the end-to-end composition through both tools.
 
 ### `src/tools/pipeline.ts` — routing constants
 
@@ -7391,6 +7498,8 @@ export const pipelineAgentRoleMap: Record<string, string>;
 // other role action functions). Evaluates priorities in strict top-down order:
 //   P1 UNBLOCK_WP        — BLOCKED WP with decision/external/technical blocker.
 //   P2 REVIEW_REWORK_LIMIT — IN_PROGRESS WP where any rework_counts entry >= MAX_REWORK_COUNT.
+//                          Payload: { action, work_package_id, pipeline_type (the rework_counts key that tripped),
+//                          rework_count, max_rework_count, reason }.
 //   P3 REVIEW_STALE      — IN_PROGRESS WP with a stale active pipeline (via extractStalePipelineAction).
 //   P3b REVIEW_ABANDONED — IN_PROGRESS WP with no active pipelines and last activity > STALE_PIPELINE_HOURS ago;
 //                          grace period: skips WPs where status_changed_at is within the threshold.
@@ -7824,25 +7933,35 @@ Each tool module exports:
 function register(server: McpServer): void;
 ```
 
-### `src/tools/registry.ts`
+### `src/tools/registry.ts` — derived tool registry
 
 ```typescript
-interface ToolModuleEntry {
-  id: string;              // short label for debugging TOOL_MODULES itself — not an MCP tool name
-  register(server: McpServer): void;
+export interface ToolModule {
+  // Identifier for diagnostics and duplicate-module detection.
+  id: string;
+  // Registers this module's tools against the given server.
+  register: (server: McpServer) => void;
 }
 
-const TOOL_MODULES: readonly ToolModuleEntry[];
+// The full, ordered set of tool modules registered by the MCP server at
+// startup — the single source of truth for which modules contribute tools.
+// Frozen via Object.freeze. One entry per tool module — including ping,
+// standalone-import and error-codes, which registerAllTools() covers the same way.
+export const TOOL_MODULES: readonly ToolModule[];
 
-function registerAllTools(server: McpServer): string[];
+// Registers every tool module's tools against `server`, recording each
+// registered tool name in registration order as it forwards the call
+// through to the real server.registerTool(name, config, handler) — no
+// dependency on MCP SDK internals. Defaults `modules` to TOOL_MODULES;
+// tests pass a synthetic subset to exercise ordering and duplicate
+// detection in isolation. Throws `Duplicate tool registration: <name>` if
+// the same tool name is registered twice.
+export function registerAllTools(
+  server: McpServer,
+  modules?: readonly ToolModule[]
+): string[];
 ```
 
-The single derived source of truth for "which tool modules does this server register", replacing three previously hand-maintained lists: `src/index.ts`'s per-module registration calls and its startup log literal, and `tests/tools/schema-integrity.test.ts`'s hand-written import list (which had already drifted — it omitted `ping.ts` and `standalone-import.ts`).
+**Startup wiring in `src/index.ts`:** `const registeredToolNames = registerAllTools(server);` replaces the former sequence of individual `fooTools.register(server)` calls. The `[project-ledger-mcp] Registered tools: …` startup log line is built from `registeredToolNames.join(', ')` — there is no separate hand-maintained tool-name literal to keep in sync.
 
-`TOOL_MODULES` lists every tool module's `register` function, one entry per module file. `help-content.ts` is excluded: it is data-only (`TOOL_HELP`) and exports no `register`. `workflow.ts` is one entry covering two source files (`workflow-next-action.ts`, `workflow-handoff.ts`) that each contain their own `server.registerTool(` call — `workflow.ts` only delegates to both; `tests/tools/tool-registry.test.ts` verifies completeness by scanning source directly, so this delegation does not require a 1:1 file-to-entry mapping.
-
-`registerAllTools(server)` calls every `TOOL_MODULES` entry's `register(server)` and returns the full, duplicate-free list of MCP tool names that were registered, in registration order. It captures the names by temporarily wrapping `server.registerTool` for the duration of the call (then restoring the original) rather than requiring each tool module to separately report what it registered — `McpServer` exposes no public API to list registered tools afterward (`_registeredTools` is private). `src/index.ts` registers through this function and derives its startup log from the returned names, so the log can no longer drift from the real tool set.
-
-`tests/tools/schema-integrity.test.ts` iterates `TOOL_MODULES` to build its captured-schema map, so a newly added tool module is covered automatically. `tests/tools/tool-registry.test.ts` (replacing the removed `tests/startup/tool-log-sync.test.ts`) asserts: every `server.registerTool(` call found by scanning `src/tools/*.ts` directly is registered by `TOOL_MODULES`; `registerAllTools` returns no duplicate names and restores the original `registerTool` method afterward; and every registered name has a `TOOL_HELP` entry containing `# {name}`.
-
-These are called in `src/index.ts` to register all tools on the server instance.
+**Test coverage:** `tests/tools/registry.test.ts` proves forwarding (the real `registerTool` is called with the original arguments and its result is returned), registration-order preservation, duplicate-name detection, `TOOL_MODULES`'s frozen/unique-id invariants, that the server's own `registerTool` is left untouched, completeness against a source scan of `src/tools/*.ts`, and that `src/index.ts` registers through `registerAllTools(` with no hand-written startup-log literal. `tests/tools/help-content-coverage.test.ts` and `tests/tools/schema-integrity.test.ts` derive their expected tool sets from `registerAllTools()` rather than maintaining their own copies — see their entries in `file-tree.md`.

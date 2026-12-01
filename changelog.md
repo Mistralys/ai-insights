@@ -1,5 +1,31 @@
 # AI Insights Changelog
 
+## v2.17.0 - **WIP; UNRELEASED** - Pipeline Stage Correction, Tool Registry, and Supervisor Fix
+> mcp v2.14.0 · personas v3.41.0 · orchestrator v1.6.0
+
+**A work package's pipeline stage list can now be fixed after creation instead of staying wrong
+for good.** A PM-only `ledger_update_pipeline_stages` tool replaces a mis-transcribed stage list
+in place, and the Ledger Bootstrapper, Project Manager, and Ledger Doctor personas gained a
+stage-parity check that catches the mistake at registration time. The MCP server's tool registry
+is now derived rather than hand-maintained, closing a schema-coverage gap, and the orchestrator
+supervisor now handles rework-limited and halted work packages correctly.
+
+- MCP: New PM-only `ledger_update_pipeline_stages` tool corrects a work package's stage list in
+  place, with guards against removing a stage with completed work.
+- MCP: A start refused by the rework limit now persists the counter that tripped it.
+- MCP: Tool registry is now derived, closing a schema-coverage gap on three tools.
+- MCP: Completed tool help documentation for every registered tool.
+- Personas: Project Manager, Ledger Bootstrapper, and Ledger Doctor gained a stage-parity check
+  and drift-diagnosis path built on the new tool.
+- Orchestrator: The supervisor now cancels a rework-limited work package itself and re-polls the
+  Project Manager role, instead of routing through the `pm` node.
+- Orchestrator: Fixed the halted-WP sweep re-cancelling an already-cancelled work package.
+- Orchestrator: Live LLM tests are now gated by default as documented.
+- CI: New Root Scripts Tests job now covers the root-level scripts test suite.
+- Docs: Workflow specification's mutability and operation sections describe the new tool.
+- Docs: Workflow specification: repaired 15 broken cross-reference anchors and an unrendered warning symbol.
+- Docs: Updated root, MCP server, and orchestrator documentation accordingly.
+
 ## v2.16.0 - Task Tools, Browser CLI and Name Mapping
 > mcp v2.13.0 · personas v3.40.0
 

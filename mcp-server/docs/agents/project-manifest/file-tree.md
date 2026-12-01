@@ -148,11 +148,11 @@ mcp-server/
 │   │   └── store-router.ts      # Routes read/write operations to the correct store by iterating per-store repository registries in config order; exports StoreRouter class with isMultiStoreMode(), resolveDefaultStore(), getAllStorePaths(), getAllStores(), resolveStoreForRepo(), resolveStoreForWrite(); getAllStores() returns [{id, path, label}] in store-priority order — consumed by MultiStoreManager (WP-004); constructor auto-creates each configured store path via mkdirSync({ recursive: true }); provides legacy-mode fallback (delegates to resolveLedgerRoot()) when config is null (cross-device ledger sync plan, WP-003/WP-004)
 │   │
 │   ├── tools/                   # MCP tool implementations
+│   │   ├── registry.ts          # TOOL_MODULES (frozen) + registerAllTools(server, modules?) — derived tool registry; records registered tool names in registration order via a recording shim around server.registerTool(); src/index.ts derives its startup log and tool registration from this instead of a hand-maintained list
 │   │   ├── help.ts              # ledger_help
 │   │   ├── ping.ts              # ledger_ping — lightweight health check; returns status, server_version, stale (boolean|null), uptime_seconds; exports _internal and register()
-│   │   ├── help-content.ts      # TOOL_HELP: static documentation strings for all MCP tools
+│   │   ├── help-content.ts      # TOOL_HELP: static documentation strings for every registered MCP tool; completeness is enforced by tests/tools/help-content-coverage.test.ts, which derives the expected tool list from registry.ts's TOOL_MODULES rather than a hand-maintained count
 │   │   ├── error-codes.ts       # ledger_generate_error_code, ledger_list_temporary_error_codes — wires error-codes/allocator.ts and error-codes/temporary-codes.ts with real deps (live provider registry, loadErrorCodeConfig, resolveRepositoryInfo, a real setTimeout sleep, Date.now); user-level (~/.ai-insights/error-codes/), not ledger-project-scoped — accepts no project_path; exports _internal and register() (WP-010)
-│   │   ├── registry.ts          # TOOL_MODULES (every tool module's { id, register } entry) and registerAllTools(server) — the single derived source of truth for tool registration, replacing three previously hand-maintained lists (index.ts's registration calls + startup log, and schema-integrity.test.ts's import list); registerAllTools captures registered tool names by temporarily wrapping server.registerTool for the call's duration, since McpServer exposes no public API to list registered tools afterward
 │   │   ├── knowledge.ts         # ledger_add_insight, ledger_search_insights, ledger_list_insights, ledger_update_insight, ledger_delete_insight — knowledge accumulation tools; IDs are UUID v4 strings generated via crypto.randomUUID(); in multi-store mode, search/list iterate stores directly to capture owning storeId per insight (WP-001/003)
 │   │   ├── tasks.ts             # ledger_add_task, ledger_get_task, ledger_list_tasks, ledger_search_tasks, ledger_update_task, ledger_delete_task — thin wrappers over storage/task-collection.ts; optional store_id on add/list/search; colour and store validated in the handler (isError); exports _internal and register()
 │   │   ├── observations.ts      # ledger_add_observation, ledger_add_project_comment
@@ -160,7 +160,8 @@ mcp-server/
 │   │   ├── project-lifecycle.ts # ledger_detect_project, ledger_get_project_status, ledger_initialize_project, ledger_list_projects, ledger_complete_synthesis
 │   │   ├── standalone-import.ts # ledger_import_standalone — imports a completed standalone developer plan execution into the project ledger; Zod schema (project_path/cwd_path/project_summary); validation pipeline (path present → basename convention → plan.md → synthesis.md → optional usage-scenarios.md detection → duplicate slug); delegates writes to LedgerStore.importStandaloneProject(); archives authored source files only (never scenario-coverage.md); exports _internal and register()
 │   │   ├── repository-context.ts  # ledger_get_repository_context — returns a compact project timeline with curated outcome summaries, knowledge-base insights, and strategic vision for a repository; exports register(server) and _internal (test-only: GetRepositoryContextSchema, getRepositoryContext, safeListRepositoryInsights, safeListAllStoreRepositoryInsights); handler: resolves repository name (repository_name takes precedence over cwd_path); in multi-store mode (WP-008) — registry uses getMergedRegistry() (store-order priority), projects scanned across all stores via getAllStorePaths() with plan_path dedup, insights from safeListAllStoreRepositoryInsights() via MultiStoreManager.listKnowledge(); in legacy mode — consults single .repositories.json, aggregates projects from declared folder_names via LedgerStore.listProjectsByFolderNames(), queries knowledge via safeListRepositoryInsights(); both helpers suppress slug-validation errors and re-throw I/O errors; sorts by date_created desc, caps at max_projects; deduplicates combined insights by UUID id (global-first, first-seen wins); relevant_insights[] always present (empty when include_insights: false) (WP-005, WP-008)
-│   │   ├── work-package.ts      # WP CRUD tools
+│   │   ├── work-package.ts      # WP CRUD tools; exports propagateDependencyReblock for work-package-admin.ts
+│   │   ├── work-package-admin.ts # PM-only admin tools: ledger_reset_rework_count, ledger_reopen_cancelled_wp, ledger_update_acceptance_criteria, ledger_update_pipeline_stages — split out of work-package.ts; imports propagateDependencyReblock rather than duplicating it
 │   │   ├── workflow.ts          # Thin aggregator
 │   │   ├── workflow-handoff.ts              # ledger_get_handoff_status
 │   │   ├── workflow-next-action.ts          # ledger_get_next_action
@@ -176,8 +177,10 @@ mcp-server/
 │       ├── name-mapping.ts      # Tolerant, mtime-reloading loader for personas/name-mapping.json (gitignored, generated build artefact); exports resolveNameMappingPath(), getAgentNames(), isNameMappingPresent(), test-only _resetNameMappingCache(); TargetNames/NameMappingEntry interfaces; never throws — returns {} when the file is missing, malformed JSON, or not a JSON array, with deduplicated stderr warnings per failure kind
 │       ├── node-errors.ts       # isNodeError(err): err is NodeJS.ErrnoException — strictest of the five former per-file copies (typeof err.code === 'string'); hasErrorCode(err, code) — single-code narrowing idiom; shared guard consolidated from json-state-file.ts, gui/model-registry.ts, gui/config.ts, gui/log-resolver.ts, gui/api.ts
 │       ├── path-validator.ts    # Pure path-segment validation; assertSafeSegment() slug-segment predicate; no storage deps
+│       ├── pm-role-guard.ts     # requirePmRole(toolName, agentRole) — shared PM-only role check; returns null when agentRole === 'Project Manager', else the standard { content, isError: true } rejection naming both toolName and agentRole; extracted from three verbatim-copied inline guards originally in work-package.ts (ledger_reset_rework_count, ledger_reopen_cancelled_wp, ledger_update_acceptance_criteria), each call site preserving its original position relative to resolveProjectPath; those three call sites now live in work-package-admin.ts after the module split, joined by a fourth call site for ledger_update_pipeline_stages (added directly against the shared helper, not part of the original extraction)
 │       ├── project-resolver.ts  # resolveProjectPath() + formatCandidateList(); requires LedgerStore
 │       ├── pipeline-maps.ts     # Shared routing constants and utility functions
+│       ├── pipeline-start.ts    # applyPipelineStart(request): PipelineStartOutcome — the shared pipeline-start guard chain (role/PM-override, IN_PROGRESS status, active-stage membership, duplicate-IN_PROGRESS, prerequisite + revalidation, rework-count increment, circuit breaker); called by both startPipeline() in pipeline.ts and beginWork() in begin-work.ts from inside their own updateWorkPackageWithSync updater, replacing two previously drifted ~90-line copies; exports PipelineStartRequest, PipelineStartOutcome ({ kind: 'started' } | { kind: 'tripped'; message })
 │       ├── project-reset.ts     # Semi-intelligent project reset
 │       ├── read-project-name.ts # Resolves project name from package.json / composer.json / pyproject.toml
 │       ├── runner.ts            # classifyRunner(clientInfo) — normalises raw MCP clientInfo.name into a stable RunnerType enum; exports RunnerType, RunnerInfo, ClientInfo types; used by initializeProject to stamp runner metadata on new projects
@@ -269,7 +272,9 @@ mcp-server/
     │
     ├── integration/             # End-to-end workflow tests
     │   ├── auto-handoff.test.ts  # Migrated to getAgentNames() (src/utils/name-mapping.ts); includes a test mocking ledger-root.js's WORKSPACE_ROOT via vi.hoisted/vi.mock proving the auto_handoff payload is still produced and omits cc_agent_name/vs_agent_name/da_agent_name as a group, without throwing, when personas/name-mapping.json is absent
-    │   └── full-workflow.test.ts
+    │   ├── full-workflow.test.ts
+    │   ├── rework-limit.test.ts  # Tool-driven rework-limit walk (no seeded counters): persisted trip on the refused fifth start, Developer/QA/PM limit actions, PM cancel -> dependent READY -> synthesis; plus legacy verifier-only chain
+    │   └── update-pipeline-stages-recovery.test.ts  # Tool-driven end-to-end reopen-then-restage recovery (modelled on rework-limit.test.ts, no seeded stage list or counters): create a 4-stage WP, walk it to COMPLETE, reopen via ledger_update_work_package_status (COMPLETE -> IN_PROGRESS), add security-audit via ledger_update_pipeline_stages, confirm the Security Auditor's RUN_SECURITY_AUDIT recommendation and startPipeline acceptance, confirm the audit PASS re-engages code-review then documentation, and confirm the WP finalizes COMPLETE
     │
     ├── schema/                  # Schema validation tests
     │   ├── project-archiving-schema.test.ts
@@ -297,7 +302,6 @@ mcp-server/
         ├── store-router.test.ts        # 21 unit tests for StoreRouter (cross-device ledger sync plan, WP-003): all 6 ACs — legacy-mode delegation, store-order priority, first/second-only/both-stores routing, "not registered in any store" error; plus resolveStoreForRepo null return, resolveDefaultStore, getAllStorePaths defensive copy, isMultiStoreMode true/false; mkdirSync called for each configured store path on construction
         ├── store-context.test.ts       # 8 unit tests for store-context.ts singleton accessor (cross-device ledger sync plan, WP-005): getStoreRouter() and getMultiStoreManager() throw before init (tested in a 'before setStoreContext()' describe block that must remain first in the file — Vitest runs describe blocks sequentially so the singleton is undefined only because no setStoreContext() call has run yet); after-init tests: getStoreRouter()/getMultiStoreManager() return the set instances, legacy mode isMultiStoreMode()=false, multi-store mode isMultiStoreMode()=true, idempotent re-initialization (later calls overwrite), StoreRouter auto-creates configured directories on construction
         └── slug-resolution.test.ts  # Tests for slug resolution across project namespaces
-    │
     ├── tools/                   # Tool-level tests
     │   ├── begin-work.test.ts
     │   ├── cancelled-status.test.ts
@@ -305,8 +309,9 @@ mcp-server/
     │   ├── claim-guard.test.ts
     │   ├── complete-pipeline-guards.test.ts
     │   ├── enrichment-resilience.test.ts
+    │   ├── help-content-coverage.test.ts  # Registry-derived TOOL_HELP completeness suite: derives registered tool names from registerAllTools()/TOOL_MODULES and cross-checks against TOOL_HELP entries and overview table rows; synthetic fixtures prove the checks catch a missing TOOL_HELP entry, a missing overview row, and an orphaned TOOL_HELP key naming no registered tool
     │   ├── error-codes.test.ts      # Tests for ledger_generate_error_code and ledger_list_temporary_error_codes: final-code and temporary-code (requested/misconfigured/provider-failure) paths, cwd_path passthrough to repository resolution, MCP error only on temporary-code-store failure, secret redaction, and tool registration (WP-010)
-    │   ├── knowledge-help.test.ts   # Tests for ledger_list_insights help/diagnostic tool
+    │   ├── knowledge-help.test.ts   # Tests for ledger_list_insights help/diagnostic tool; also asserts Required Parameters/Example/Guards/"PM-only" structure for the ledger_reset_rework_count, ledger_reopen_cancelled_wp, ledger_update_acceptance_criteria, and ledger_detect_project TOOL_HELP entries, plus a dedicated guard-order block asserting all four PM-only tools' Guards sections open with "1. **PM-only**"
     │   ├── tasks.test.ts            # Tests for the six ledger_*_task tools in tools/tasks.ts
     │   ├── tasks-help.test.ts       # Tests that every task tool has a TOOL_HELP entry and an overview row
     │   ├── knowledge.test.ts        # Tests for ledger_add_insight, ledger_search_insights, ledger_update_insight tools
@@ -314,25 +319,27 @@ mcp-server/
     │   ├── list-projects.test.ts
     │   ├── meta-enrichment.test.ts
     │   ├── observations.test.ts
+    │   ├── pm-only-guard-order.test.ts  # Unifies the PM-only guard order across work-package-admin.ts: derives the guarded-tool inventory by scanning every src/tools/ file importing pm-role-guard (plain, aliased, and multi-line requirePmRole() calls) and cross-checks it against a hand-maintained PM_ONLY_TOOLS table (fails on an undeclared or a stale entry); also exercises all four PM-only tools with a non-PM agent_role and a syntactically valid but non-existent project_path, asserting the exact requirePmRole rejection and that no file is written under the ledger root
     │   ├── pipeline-duration.test.ts
     │   ├── pipeline.test.ts
     │   ├── project-lifecycle.test.ts
     │   ├── project-lifecycle-multi-store.test.ts  # 13 integration tests for multi-store project lifecycle (cross-device ledger sync plan, WP-007): ledger_list_projects tags projects from all stores with store_id/store_label (AC1), ledger_initialize_project routes to the correct store via StoreRouter (AC2), unregistered repo returns "not registered in any store" error (AC3), detectProject returns MULTI_STORE_AMBIGUOUS with tagged candidates on cross-store cwd collision (AC4), single-store / legacy mode behavior is unchanged (AC5)
+    │   ├── registry.test.ts     # Tests for src/tools/registry.ts: registerAllTools() forwarding, registration order, duplicate-name detection ("Duplicate tool registration: <name>"), TOOL_MODULES frozen/unique-id invariants, the server's own registerTool left untouched, completeness against a source scan of src/tools/*.ts (with a synthetic left-out-module case), and src/index.ts wiring (no hand-written startup-log literal)
     │   ├── reopen-cancelled-wp.test.ts  # 22 tests for ledger_reopen_cancelled_wp: PM-only guard, non-CANCELLED status guards, core side effects (dep-aware READY/BLOCKED branching, field clearing, counter adjustment, audit comment, pipeline history preservation), cascade reblock (READY and IN_PROGRESS downstream dependents), and state machine invariant preservation
     │   ├── rework-circuit-breaker.test.ts
     │   ├── runner-integration.test.ts  # 9 integration tests (WP-005 verification of WP-002 ACs): runner fields in root index response and on disk (AC1), runner fields in .meta.json (AC2), graceful 'unknown' default when getClientInfo() returns undefined (AC3), no runner info written to stdout (AC5); uses vi.mock hoisting to control getClientInfo() return value per test group; covers all four runner types (orchestrator, vscode, claude-code, unknown)
-    │   ├── schema-integrity.test.ts  # Derives its tool set from TOOL_MODULES (src/tools/registry.ts) instead of a hand-written import list; asserts every registered schema produces non-empty JSON Schema properties, plus pinned field-type assertions for the numeric-input helpers
+    │   ├── schema-integrity.test.ts  # Tool set derived from registerAllTools()/TOOL_MODULES (closes prior gaps on ledger_ping, ledger_import_standalone, ledger_update_synthesis); asserts every tool schema is an outer ZodObject (not ZodEffects from .refine()/.transform()/.superRefine()) and has non-empty JSON Schema properties except the ZERO_PARAMETER_TOOLS allowlist (ledger_ping); includes a synthetic .refine()-wrapped schema case plus pinned numeric-input helper field-type assertions
     │   ├── standalone-import.test.ts  # 18 tests for ledger_import_standalone: successful import (project creation, WP-001 structure, archival, cwd_path fallback, project_path precedence), all four validation error paths (no path, bad basename, missing plan.md, missing synthesis.md), duplicate slug rejection, outcome summary extraction with fallback, repo name derivation, and project_summary (root index persistence, .meta.json persistence, backward compatibility when omitted, schema rejection of empty strings)
+    │   ├── start-path-parity.test.ts  # startPipeline vs beginWork parity: both tools route through the shared applyPipelineStart() helper; same isError and persisted rework_counts across prerequisite, auto-cancelled, rework-limit and duplicate-outside-active-stages scenarios, exercised through each tool's own entry point (not the helper directly — see pipeline-start.test.ts for that)
     │   ├── start-pipeline-guards.test.ts
     │   ├── synthesis-terminal.test.ts
-    │   ├── tool-registry.test.ts  # Replaces tests/startup/tool-log-sync.test.ts: scans every src/tools/*.ts file for server.registerTool( call sites and asserts each resulting name is registered by TOOL_MODULES, that registerAllTools returns a duplicate-free name set (and restores the original registerTool method afterward), and that every registered name has a TOOL_HELP entry containing "# {name}"
+    │   ├── update-pipeline-stages.test.ts  # Unit/guard tests for ledger_update_pipeline_stages: full 7-guard-and-response surface — PM-only, structural/fail-route validation (empty, unknown, duplicate, out-of-order, fail-route-gap lists), CANCELLED/COMPLETE/IN_PROGRESS-pipeline rejections, executed-stage removal rejection, never-run-stage removal + assigned_to clearing (owned vs. not-owned), guard-ordering proofs (role-before-validation, validation-before-CANCELLED, COMPLETE-before-removal), audit comment, warning passthrough, and rework-limit-at-MAX_REWORK_COUNT next-step surfacing
     │   ├── version-freshness.test.ts
     │   ├── work-package.test.ts
     │   ├── workflow-batch-actions.test.ts
     │   ├── workflow-handoff.test.ts
     │   ├── workflow-next-action.test.ts
     │   └── workflow-rework-loop.test.ts
-    │
     └── utils/                   # Utility function tests
         ├── agent-registry.test.ts
         ├── constants-no-io.test.ts  # Asserts constants.ts no longer exports AGENT_NAMES and its source no longer references createRequire or personas/name-mapping.json (no file I/O remains in constants.ts)
@@ -342,6 +349,8 @@ mcp-server/
         ├── name-mapping.test.ts  # Full state machine for src/utils/name-mapping.ts: path resolution against a mocked WORKSPACE_ROOT (ledger-root.js getter mock), present/missing/malformed/non-array handling, mtime-based reload vs. cache hit, stderr warning dedup across a missing→malformed→non-array→success→missing sequence, stdout silence
         ├── node-errors.test.ts  # Covers isNodeError (ErrnoException shape, plain Error, non-error value, non-string code) and hasErrorCode (exact match, mismatch, non-Node error, non-string code)
         ├── path-validator.test.ts
+        ├── pm-role-guard.test.ts  # Pins requirePmRole()'s contract: null for exact 'Project Manager'; standard { isError: true, content: [{type:'text', text:'Error: ${toolName} is a PM-only tool. You are: ${agentRole}'}] } rejection for any other value (incl. the deliberate 'Project Manager Agent' asymmetry); no production code change
+        ├── pipeline-start.test.ts  # Unit tests for applyPipelineStart() called directly against in-memory WorkPackageDetail/RootIndex fixtures (no LedgerStore): role rejection + PM-override, non-IN_PROGRESS rejection, inactive-stage rejection, duplicate-IN_PROGRESS rejection, missing/non-PASS prerequisite, auto_cancelled prerequisite ignored, revalidation rejection, direct/downstream rework increments, circuit-breaker trip ({ kind: 'tripped' }, counter persisted, no pipeline appended) and stored-at-MAX throw, and the success path (pipeline appended, assigned_to on both WP detail and root summary, root.last_updated stamped)
         ├── project-resolver.test.ts
         ├── pipeline-maps.test.ts
         ├── progress.test.ts

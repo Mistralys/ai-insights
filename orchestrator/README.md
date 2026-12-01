@@ -373,7 +373,7 @@ Each stage node emits a `stage_start` event, loads a persona prompt, wraps the s
 | `src/nodes/prompt_renderer.py` | Lightweight Markdown template renderer used by all stage nodes (`load_template`, `load_partial`, `render_prompt`, `clear_template_cache`) |
 | `src/nodes/templates/` | Per-stage Markdown prompt templates (one `.md` per stage, e.g. `developer.md`). Editable without touching Python. |
 | `src/utils/` | Tool wrappers, persona loader, plan parser, JSONL logger, cross-platform file locking, MCP response parser (`mcp_parse.py`), dialogue serialiser (`dialogue_writer.py`), raw-chunk JSONL writer (`chunk_writer.py`), run-queue manager (`run_queue.py`) |
-| `tests/` | 1107 tests — unit, integration (ScriptedLedger), and live marks |
+| `tests/` | Unit, integration (ScriptedLedger), and live marks |
 | `docs/` | Technical deep-dives (architecture, routing, log schema, smoke tests) |
 | `dist/stage-prompts/` | Gitignored build output — rendered stage prompt previews written by `scripts/preview-prompts.py` |
 
@@ -534,11 +534,11 @@ Tests are structured as:
 | `test_run_queue.py` | `register()` / `unregister()` contracts, `QUEUE_FILE` constant, atomic write + rename, file-lock guarding, duplicate `entry_id` tolerance, missing-queue-file no-op |
 | `test_filelock.py` | Cross-platform file locking: successful acquire, contention raises `OSError`, double-unlock idempotency |
 | `test_logging.py` | `_format_duration` edge cases (None, 0, sub-minute, multi-minute, multi-hour); all 8 event-type console format patterns (`stage_start`, `stage_complete`, `wp_status_change`, `wp_complete`, `progress_snapshot`, `pipeline_result`, `rework_detected`, `dialogue_captured`); existing event-type stability (generic fallback unchanged); robustness against missing/null fields; `TestDialogueCaptured` (4 tests — format with `file_path`, stage + WP ID included, missing `file_path`, missing `wp_id`) |
-| `test_integration.py` | End-to-end graph execution (7 scenarios, ScriptedLedger) |
+| `test_integration.py` | End-to-end graph execution (ScriptedLedger) |
 
 ### Integration Tests (`test_integration.py`)
 
-Integration tests run the real LangGraph supervisor against scripted MCP-tool mocks (`ScriptedLedger`). **No MCP server build or LLM API key is required.** All 7 tests run in under 1 second total.
+Integration tests run the real LangGraph supervisor against scripted MCP-tool mocks (`ScriptedLedger`). **No MCP server build or LLM API key is required.** The tests run in under a few seconds total.
 
 | Test | Covers |
 |------|--------|
@@ -546,11 +546,12 @@ Integration tests run the real LangGraph supervisor against scripted MCP-tool mo
 | `test_rework_loop_qa_fail_then_pass` | QA FAIL → Developer rework → QA PASS → Reviewer → Synthesis |
 | `test_multi_wp_dependency_ordering` | WP-002 waits for WP-001 COMPLETE before it starts |
 | `test_safety_limit_terminates_at_configured_limit` | `max_iterations=3` triggers the safety-limit halt at the configured ceiling |
+| `test_rework_limit_cancels_wp_and_reaches_synthesis` | A WP at the rework limit is cancelled by the supervisor (spec §16.3c), its dependent runs afterwards, the `pm` node does not loop, and the run reaches `synthesis` |
 | `test_checkpoint_resume` | Interrupt before `developer`, resume from checkpoint, verify continuation |
 | `test_integration_marker_applied` | Meta-test: all integration tests carry `@pytest.mark.integration` |
 | `test_in_memory_state_isolated_between_runs` | Each test gets an independent `ScriptedLedger`; no shared state |
 
-**`ScriptedLedger`** is the key fixture. It accepts a list of pre-scripted state dicts that model realistic ledger responses (`project_status`, `wp_list`, `wp_details`). Each stage-node stub records its name in `execution_log` and calls `ledger.advance()` to move to the next scripted state, so the supervisor sees the correct post-execution result on its next iteration.
+**`ScriptedLedger`** is the key fixture. It accepts a list of pre-scripted state dicts that model realistic ledger responses (`project_status`, `wp_list`, `wp_details`). Each stage-node stub records its name in `execution_log` and calls `ledger.advance()` to move to the next scripted state, so the supervisor sees the correct post-execution result on its next iteration. It also derives the PM `REVIEW_REWORK_LIMIT` action from a WP detail's `rework_counts`, and exposes a `ledger_update_work_package_status` tool that marks the WP CANCELLED and its dependent READY.
 
 #### Marks
 
@@ -559,6 +560,8 @@ Integration tests run the real LangGraph supervisor against scripted MCP-tool mo
 | `@pytest.mark.integration` | ScriptedLedger tests (fast, no external services) | `-m integration` |
 | `@pytest.mark.deepagent` | Real `create_deep_agent` pipeline tests (no API key) | `-m deepagent` |
 | `@pytest.mark.live` | Real MCP server + LLM — skipped by default | `-m live` |
+
+> **Default skip is enforced, not just documented:** `conftest.py`'s `pytest_collection_modifyitems` hook adds a skip marker to every `@pytest.mark.live` item unless the run's `-m` expression explicitly selects `live` (via `tests/helpers/live_gating.py`'s `live_selected()`). Passing `-m live` alone is not enough to actually run them, though: `pytest_runtest_setup` then lazily probes whichever LLM API key is present (a single no-token request to the Anthropic or Google models endpoint, cached for the rest of the session) and skips with a clear reason — `"no key"` or `"invalid key"` — instead of letting a real `401` surface as an assertion failure deep inside the first live test. See `tests/helpers/live_gating.py` for `probe_credentials()`.
 
 > **`LIVE_TEST_MODEL`:** Override the model slug used by `@pytest.mark.live` tests. When
 > unset, live tests default to `claude-sonnet-4-6` (Anthropic) or `gemini-2.0-flash`
@@ -586,22 +589,22 @@ The command exits 0 when no vulnerabilities are found and 1 when any are found o
 
 ## Linting
 
-[ruff](https://docs.astral.sh/ruff/) is the linter and formatter for `orchestrator/src/`. It is included in the `dev` extras.
+[ruff](https://docs.astral.sh/ruff/) is the linter and formatter for `orchestrator/src/` and `orchestrator/tests/`. It is included in the `dev` extras.
 
 ```bash
 cd orchestrator
 
 # Check for linting issues (zero warnings expected)
-ruff check src/
+ruff check src/ tests/
 
 # Auto-fix safe issues
-ruff check --fix src/
+ruff check --fix src/ tests/
 
 # Format source files
-ruff format src/
+ruff format src/ tests/
 ```
 
 The project maintains a zero-warning `ruff` baseline. The active rule set is defined in `pyproject.toml` under `[tool.ruff.lint]`.
 
-> **CI enforcement:** Both `pytest` and `ruff check src/` run on every push and pull request to `main` via `.github/workflows/ci.yml`. All tests must pass and `ruff` must exit 0 before a PR can be merged.
+> **CI enforcement:** Both `pytest` and `ruff check src/ tests/` run on every push and pull request to `main` via `.github/workflows/ci.yml`. All tests must pass and `ruff` must exit 0 before a PR can be merged.
 

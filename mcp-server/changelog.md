@@ -1,5 +1,34 @@
 # Project Ledger MCP Server - Changelog
 
+## v2.14.0 - **WIP; UNRELEASED** - Pipeline Stage Correction, Derived Tool Registry, and Completed Help
+
+**A work package's stage list can now be fixed in place, and a derived tool registry closes a
+test-coverage gap that had let three tools skip schema validation.** Every registered tool's help
+documentation is now complete, and a duplicated pipeline-start guard chain has been consolidated
+into one shared, fully-tested helper. A start refused by the rework limit now leaves a record, so
+a headless run can act on it.
+
+- Tools: New PM-only `ledger_update_pipeline_stages` tool replaces a work package's stage list
+  in place, with explicit safety guards against removing a stage with completed work.
+- Tools: Extracted a shared PM role guard used by the new tool and other PM-only admin tools.
+- Tools: Unified the PM-only guard order across all four work-package-admin tools before I/O.
+- Tools: A start refused by the rework limit now persists the counter that tripped it.
+- Tools: The Project Manager review payload names the limited stage and its rework count.
+- Tools: `ledger_begin_work` ignores auto-cancelled prerequisite runs, like `ledger_start_pipeline`.
+- Tools: Consolidated the duplicated pipeline-start guard chain into one shared helper.
+- Tools: New derived tool registry replaces the hand-maintained tool list and startup log.
+- Tools: Schema and startup-log tests now derive expectations from the registry, closing a gap.
+- Tools: Completed help documentation for four previously undocumented tools.
+- Tests: Added a registry-derived suite that fails automatically when a tool lacks help coverage.
+- Tests: Added coverage for the registry, the shared start-guard helper, and the PM role guard.
+- Tests: A parity suite pins that both start tools agree on outcome and rework counts.
+- Tests: Added a derived-completeness suite proving every PM-only tool rejects before I/O.
+- Tests: Removed duplicated setup code and unsafe type casts from the rework-limit test suite.
+- Docs: Workflow specification's mutability and operation sections describe the new tool and
+  the rework-limit handling; it no longer asserts that the stage list is immutable.
+- Docs: Manifest and agent guide describe the registry, shared guard helper, and new tool.
+- Docs: Workflow specification: repaired 15 broken cross-reference anchors and an unrendered warning symbol.
+
 ## v2.13.0 - Task Tools and Name Mapping Tolerance
 
 **Agents can now add, find, update and delete tasks through six new MCP tools.**
