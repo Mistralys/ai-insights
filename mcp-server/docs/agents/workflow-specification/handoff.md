@@ -224,7 +224,7 @@ if dispatch is not null:
 return WAIT
 ```
 
-> **Self-rework pattern:** Release Engineer follows the same self-rework pattern as Documentation — release-engineering FAIL routes to Release Engineer itself (§9.3). Escalation for code-level issues uses the BLOCKED mechanism with a `technical` blocker (which SHOULD set `rework_stage` to the stage that must be redone, §14.15), identical to the Documentation escalation path (§21.24).
+> **Self-rework pattern:** Release Engineer follows the same self-rework pattern as Documentation — release-engineering FAIL routes to Release Engineer itself (§9.3). Escalation for code-level issues uses the BLOCKED mechanism with a `technical` blocker, identical to the Documentation escalation path (§21.24).
 
 > **Upstream catch-all removed (v2.0.0):** Prior versions included a catch-all `READY_FOR_DEVELOPER` for WPs awaiting earlier pipeline stages. This was removed because the Release Engineer cannot accurately dispatch to the correct upstream agent — a WP awaiting `code-review` would be misrouted to Developer instead of Reviewer, causing the auto-handoff chain to terminate at Developer → WAIT. The orchestrator's hub-and-spoke polling (or the supervisor) is responsible for routing WPs to the correct upstream agent.
 
@@ -307,10 +307,6 @@ for each WP with status == "READY":
 // Step 2b: IN_PROGRESS WPs needing next pipeline stage
 for each non-terminal, non-dependency-blocked WP with status == "IN_PROGRESS":
   activeStages = wp.active_pipeline_stages ?? DEFAULT_PIPELINE_STAGES
-  // Targeted rework first (§14.15); kept in sync with §14.1.2 priority 3d and §21.70
-  targetedAgent = targetedReworkAgent(wp)
-  if targetedAgent is not null:
-    return readyStatusForAgent(targetedAgent)
   for each stage in getOrderedActiveStages(activeStages):
     if stage has a PASS pipeline (most recent non-auto-cancelled):
       continue  // done, check next stage
@@ -383,7 +379,7 @@ function findNextReadyDispatch(currentRole):
 
 > **Design note — PM pipeline blindness (v2.4.3):** Prior to v2.4.3, the PM handoff only examined WP-level statuses (READY, BLOCKED, COMPLETE, IN_PROGRESS). When all WPs were IN_PROGRESS and a pipeline stage completed (e.g., implementation PASS), the PM saw "in-flight work" and returned WAIT — even though the next pipeline agent (e.g., QA) needed to be engaged. This left auto-handoff with no target to dispatch to, stalling the pipeline chain. Step 2b closes this gap by examining pipeline states within each IN_PROGRESS WP, matching the approach used by all other pipeline agents' handoff functions. Step 2b fires only when step 2 (READY WPs) does not match, preserving the existing priority: READY WPs are always routed first.
 
-> **Design note — freshly-claimed WP coverage (v2.4.3):** Step 2b intentionally covers freshly-claimed IN_PROGRESS WPs with zero pipelines. When no pipelines exist yet, the first active stage has no PASS, no FAIL, and no IN_PROGRESS — so the algorithm routes to `PIPELINE_AGENT_MAP[firstActiveStage(wp)]`. This is correct: the WP was claimed but the owning agent has not yet called `startPipeline`. The staleness threshold (`STALE_PIPELINE_HOURS`) now governs only the defensive `REVIEW_ABANDONED` (§14.1.2 priority 3b), which signals a ledger-integrity failure rather than idleness; routing ignores `assigned_to` and the threshold entirely — step 2b provides immediate routing so that the auto-handoff chain does not stall on an idle but routable WP.
+> **Design note — freshly-claimed WP coverage (v2.4.3):** Step 2b intentionally covers freshly-claimed IN_PROGRESS WPs with zero pipelines. When no pipelines exist yet, the first active stage has no PASS, no FAIL, and no IN_PROGRESS — so the algorithm routes to `PIPELINE_AGENT_MAP[firstActiveStage(wp)]`. This is correct: the WP was claimed but the owning agent has not yet called `startPipeline`. The REVIEW_ABANDONED priority (§14.1.2 priority 3b) separately handles the case where a claimed WP remains idle beyond the staleness grace period — step 2b provides immediate routing so that the auto-handoff chain does not stall while waiting for the staleness threshold to expire.
 
 ### 13.2 Handoff Evaluation Order
 

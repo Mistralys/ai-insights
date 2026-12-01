@@ -40,12 +40,12 @@ The Planner operates before the ledger exists. `getNextAction` for the Planner r
 
 Priority order:
 
-1. **UNBLOCK_WP**: Any WP is BLOCKED with a non-dependency blocker (`decision`, `external`, `technical`) — PM should investigate and resolve. Headless runs: see §16.3e for the prescribed outcome per blocker type.
+1. **UNBLOCK_WP**: Any WP is BLOCKED with a non-dependency blocker (`decision`, `external`, `technical`) — PM should investigate and resolve
 2. **REVIEW_REWORK_LIMIT**: Any WP has `rework_counts[*] >= MAX_REWORK_COUNT` — PM must cancel or restructure. The action output carries `pipeline_type` (the circuit-broken type), `rework_count` and `max_rework_count` so a consumer (including a headless orchestrator, §16.3c) can act without re-reading the WP
 3. **REVIEW_STALE**: Any WP has a stale IN_PROGRESS pipeline (>24h) — PM should coordinate with the assigned agent
+3b. **REVIEW_ABANDONED**: Any WP is IN_PROGRESS with no IN_PROGRESS pipeline AND no pipeline completed within `STALE_PIPELINE_HOURS` (or no pipelines at all) AND the WP has been IN_PROGRESS for at least `STALE_PIPELINE_HOURS` (measured via `root.last_updated` for the WP's claiming transition or, if available, the WP detail's most recent status-change timestamp) — WP was claimed but work never started or was abandoned. PM should re-claim on behalf of the correct agent or unclaim the WP.
 3c. **REPAIR_ORPHAN_BLOCKED**: Any WP is BLOCKED with a `dependency` blocker (or absent blocker type) but all its formal dependencies are terminal — the WP should have been auto-unblocked by `propagateDependencyUnblock` (§15.4) but wasn't, likely due to an interruption during the cascade lock gap (§20.4). PM should transition it to READY or manually unblock.
-3d. **ROUTE_PIPELINE_AGENT**: Any non-terminal, non-dependency-blocked IN_PROGRESS WP where the next active pipeline stage has no pipeline started (or no PASS). This covers two scenarios: (a) a stage has PASSed and the next stage needs work, and (b) a freshly-claimed WP with zero pipelines where the first active stage's agent needs to begin. PM should route to the agent owning that stage. Same guards as §13.1 step 2b: FAIL stages are skipped (handled by downstream agent's FAIL routing), current-stage IN_PROGRESS pipelines are skipped (stage already being worked on), upstream IN_PROGRESS stages are skipped (premature routing prevention). Before the stage walk, a WP with a pending `rework_requested` (`targetedReworkAgent(wp)`, §14.15) is routed to that agent with reason "targeted rework". The action output carries `idle_hours` — hours since the most recent effective pipeline completed (`mostRecentEffectivePipeline` §14.11), or since the claim (`wpClaimedDuration` §14.12) when no effective pipeline exists — so the PM can see that a routable WP has sat untouched. Evaluated before 3b. WPs whose current stage has FAILed are deliberately not reported here: the fail-target agent's own engine returns the pending REWORK, so no PM action is needed and no idle signal is emitted for them.
-3b. **REVIEW_ABANDONED** (defensive): Any WP is IN_PROGRESS with no IN_PROGRESS pipeline AND no pipeline completed within `STALE_PIPELINE_HOURS` (or no pipelines at all) AND the WP has been IN_PROGRESS for at least `STALE_PIPELINE_HOURS` AND `hasPendingRoleAction(wp)` (§14.14) is false. On a ledger whose chains satisfy §9b.2 Rules 1–4 this condition is unreachable: every IN_PROGRESS WP has a derivable next actor and is reported by 3d, by a fail-target's REWORK, or by the terminal agent's FINALIZE_WP. The action therefore signals a ledger-integrity failure (e.g. a hand-edited or invalid `active_pipeline_stages`). The PM should repair the WP's active stages (§12.3c) or cancel it. In headless runs it is fatal (§16.3e).
+3d. **ROUTE_PIPELINE_AGENT**: Any non-terminal, non-dependency-blocked IN_PROGRESS WP where the next active pipeline stage has no pipeline started (or no PASS). This covers two scenarios: (a) a stage has PASSed and the next stage needs work, and (b) a freshly-claimed WP with zero pipelines where the first active stage's agent needs to begin. PM should route to the agent owning that stage. Same guards as §13.1 step 2b: FAIL stages are skipped (handled by downstream agent's FAIL routing), current-stage IN_PROGRESS pipelines are skipped (stage already being worked on), upstream IN_PROGRESS stages are skipped (premature routing prevention).
 4. **CREATE_WORK_PACKAGES**: No WPs exist yet (also covered by §14.1 common pre-check)
 5. **WAIT**: No actionable items
 
@@ -68,6 +68,14 @@ function getPMAction(root, store):
   for each IN_PROGRESS WP with any stale pipeline:
     return REVIEW_STALE with wp.id, pipeline type, age
   
+  // Priority 3b: Abandoned WPs (see notes below)
+  for each IN_PROGRESS WP with no IN_PROGRESS pipeline:
+    effectivePipeline = mostRecentEffectivePipeline(wp)
+    if wp.pipelines is empty OR effectivePipeline is null OR effectivePipeline.completed_at < (now() - STALE_PIPELINE_HOURS):
+      if wpClaimedDuration(wp) < STALE_PIPELINE_HOURS:
+        continue
+      return REVIEW_ABANDONED with wp.id, wp.assigned_to
+  
   // Priority 3c: Orphan-blocked WPs (see notes below)
   for each WP with status == "BLOCKED":
     wpDetail = readWorkPackage(wp.id)
@@ -78,13 +86,6 @@ function getPMAction(root, store):
   // Priority 3d: IN_PROGRESS WPs needing next pipeline stage (§13.1 step 2b)
   for each non-terminal, non-dependency-blocked WP with status == "IN_PROGRESS":
     activeStages = wp.active_pipeline_stages ?? DEFAULT_PIPELINE_STAGES
-    effectivePipeline = mostRecentEffectivePipeline(wp)
-    idle_hours = effectivePipeline is not null AND effectivePipeline.completed_at is not null
-                   ? hoursSince(effectivePipeline.completed_at)
-                   : wpClaimedDuration(wp)
-    targetedAgent = targetedReworkAgent(wp)         // §14.15
-    if targetedAgent is not null:
-      return ROUTE_PIPELINE_AGENT with wp.id, wp.rework_requested, targetedAgent, idle_hours   // reason: "targeted rework"
     for each stage in getOrderedActiveStages(activeStages):
       if stage has a PASS pipeline (most recent non-auto-cancelled):
         continue  // done, check next stage
@@ -97,21 +98,7 @@ function getPMAction(root, store):
       if upstreamStage != null AND upstreamStage has an IN_PROGRESS pipeline:
         break     // upstream still running; skip to next WP
       nextAgent = PIPELINE_AGENT_MAP[stage]
-      return ROUTE_PIPELINE_AGENT with wp.id, stage, nextAgent, idle_hours
-
-  // Priority 3b: Abandoned WPs — defensive; evaluated after 3d (see notes below)
-  for each IN_PROGRESS WP with no IN_PROGRESS pipeline:
-    effectivePipeline = mostRecentEffectivePipeline(wp)
-    if wp.pipelines is empty OR effectivePipeline is null OR effectivePipeline.completed_at < (now() - STALE_PIPELINE_HOURS):
-      if wpClaimedDuration(wp) < STALE_PIPELINE_HOURS:
-        continue
-      result = hasPendingRoleAction(wp)
-      if result.pending:
-        continue    // a pipeline role owns the next step; 3d or the role's engine reports it
-      idle_hours = effectivePipeline is not null AND effectivePipeline.completed_at is not null
-                     ? hoursSince(effectivePipeline.completed_at)
-                     : wpClaimedDuration(wp)
-      return REVIEW_ABANDONED with wp.id, wp.assigned_to, idle_hours, integrity_reason = result.reason
+      return ROUTE_PIPELINE_AGENT with wp.id, stage, nextAgent
 
   // Priority 4: No WPs yet (redundant with §14.1, included for completeness)
   if root.work_packages is empty:
@@ -120,9 +107,7 @@ function getPMAction(root, store):
   return WAIT
 ```
 
-> **Priority 3b notes:** Grace period — only flag if the WP has been IN_PROGRESS for at least `STALE_PIPELINE_HOURS`, to avoid false positives on freshly claimed WPs. Uses the WP detail's last status-change timestamp or, as a fallback, compares `root.last_updated` against the staleness threshold. `mostRecentEffectivePipeline` (§14.11) excludes auto-cancelled pipelines, whose `completed_at` reflects cascade reblock time, not real work activity. With the `hasPendingRoleAction` guard (§14.14), 3b cannot fire on a ledger whose chains satisfy §9b.2 Rules 1–4 (legacy chains failing Rule 5 still route through the §9.3.1 fallback); it exists as an integrity check, and `integrity_reason` names what the helper could not resolve. 3b sits below 3d because an idle but routable WP is a dispatch problem, and the correct PM action is to dispatch: 3d reports it as `ROUTE_PIPELINE_AGENT` with `idle_hours`, which is strictly better than either former remedy (unclaim detours through the Developer; re-claim does not clear the condition). Wall-clock idleness is evidence, not the definition, of abandonment.
->
-> **Priority 3d notes:** WPs whose current stage has FAILed get no `idle_hours` signal by design: the fail-target agent's REWORK is already pending, so no PM action is needed. `idle_hours` is computed from `mostRecentEffectivePipeline(wp).completed_at`, or `wpClaimedDuration(wp)` when no effective pipeline exists.
+> **Priority 3b notes:** Grace period — only flag if the WP has been IN_PROGRESS for at least `STALE_PIPELINE_HOURS`, to avoid false positives on freshly claimed WPs. Uses the WP detail's last status-change timestamp or, as a fallback, compares `root.last_updated` against the staleness threshold. `mostRecentEffectivePipeline` (§14.11) excludes auto-cancelled pipelines, whose `completed_at` reflects cascade reblock time, not real work activity.
 >
 > **Priority 3c notes (§21.20):** Detects WPs that should have been auto-unblocked by `propagateDependencyUnblock` (§15.4) but weren't — e.g., due to a process interruption during the cascade lock gap (§20.4). **Data-integrity caveat:** If `blocked_by` is null due to data-integrity issues (rather than a missing dependency entry), this check may incorrectly transition a WP that should have a non-dependency hold (e.g., technical). The condition targets the cascade-interruption scenario specifically; other data anomalies may produce false positives. The PM should verify the WP's hold reason before confirming the repair.
 
@@ -133,7 +118,6 @@ Priority order:
 1. **BLOCK_FOR_REWORK_LIMIT**: WP has `rework_counts[implementation] >= MAX_REWORK_COUNT`
 2. **RESUME_OR_CANCEL**: WP has stale IN_PROGRESS `implementation` pipeline (>24h)
 3. **CONTINUE_PIPELINE**: WP has an active (non-stale) IN_PROGRESS `implementation` pipeline — the Developer has work in progress
-3b. **REWORK (requested):** if `targetedReworkAgent(wp)` (§14.15) is this role, return `REWORK` (reason: targeted rework)
 4. **REWORK** (direct): WP where most recent `implementation` pipeline is FAIL
 5. **REWORK** (downstream-triggered): WP where most recent `implementation` is PASS but a downstream pipeline whose FAIL routes to Developer (per `FAIL_ROUTING_MAP` §9.3) has FAILed — i.e., most recent `qa`, `security-audit`, or `code-review` pipeline is FAIL — **AND** the downstream failure reflects the current implementation (`hasDownstreamReengagedSince("implementation")` is true, §14.13 — the downstream agent validated the latest implementation PASS and still FAILed). Documentation and release-engineering FAILs are excluded (route to self-rework).
 5b. **WAIT_FOR_DOWNSTREAM**: WP where most recent `implementation` is PASS, a downstream pipeline whose FAIL routes to Developer has FAILed, but the downstream failure is stale (`hasDownstreamReengagedSince("implementation")` is false) — the Developer has delivered a new implementation PASS that the downstream agent has not yet validated. The Developer should wait rather than starting redundant rework.
@@ -155,10 +139,6 @@ function getDeveloperAction(root, store):
   // Priority 3: Active pipeline (non-stale)
   for each IN_PROGRESS WP with active (non-stale) implementation pipeline:
     return CONTINUE_PIPELINE with wp.id, pipeline info
-  
-  // Priority 3b: Requested rework (§14.15)
-  for each IN_PROGRESS WP where targetedReworkAgent(wp) == "Developer":
-    return REWORK with reason "targeted rework"
   
   // Priority 4: Direct rework — see ordering note below
   for each IN_PROGRESS WP where isMostRecentPipelineFail("implementation"):
@@ -215,7 +195,6 @@ Same priority pattern as Developer, applied to `qa` pipelines:
 1b. **WAIT_FOR_UPSTREAM_REWORK_LIMIT**: WP has `rework_counts[implementation] >= MAX_REWORK_COUNT` — the upstream pipeline is rework-limited; QA should not run against a stale implementation that can no longer be reworked. Returns `WAIT` with a note indicating the upstream rework limiter is engaged (see [§21.53](edge-cases.md#2153-upstream-circuit-breaker-propagation))
 2. **RESUME_OR_CANCEL**: stale QA pipeline
 3. **CONTINUE_PIPELINE**: WP has an active (non-stale) IN_PROGRESS `qa` pipeline
-3b. **REWORK (requested):** if `targetedReworkAgent(wp)` (§14.15) is this role, return `REWORK` (reason: targeted rework)
 4. **RUN_QA** (re-engagement after rework): WP has at least one prior `qa` pipeline (excluding auto-cancelled) AND `hasNewUpstreamPassSince("implementation", "qa")` is true — Developer re-passed implementation after previous QA; QA should re-engage regardless of previous QA result
 4b. **RUN_QA** (self-rework fallback): most recent QA pipeline is FAIL AND `resolveFailAgent('qa', activeStages)` returns `'QA'` (self-rework — QA FAIL normally routes to Developer, but when `implementation` is not in active stages, the §9.3.1 fallback routes back to QA). QA should re-run, addressing the issues identified in the FAIL pipeline's summary and comments. See [§21.67](edge-cases.md#2167-first-active-stage-self-rework-deadlock-legacy-chains-only--see-2172)
 5. **WAIT_FOR_REWORK**: most recent QA pipeline is FAIL AND NOT `hasNewUpstreamPassSince("implementation", "qa")` AND `resolveFailAgent('qa', activeStages)` does not return `'QA'` — QA cannot act; the fail-target agent must fix and re-pass first
@@ -236,7 +215,6 @@ Same pattern, applied to `code-review` pipelines:
 1b. **WAIT_FOR_UPSTREAM_REWORK_LIMIT**: Any upstream pipeline type (determined dynamically via `getUpstreamTypes("code-review", wp.active_pipeline_stages)` — at minimum `implementation` and `qa`, plus `security-audit` when active) has `rework_counts[type] >= MAX_REWORK_COUNT` — an upstream pipeline is rework-limited; Reviewer should not run against results that can no longer be reworked through normal channels. Returns `WAIT` with a note indicating which upstream rework limiter is engaged (see [§21.53](edge-cases.md#2153-upstream-circuit-breaker-propagation))
 2. **RESUME_OR_CANCEL**: stale code-review pipeline
 3. **CONTINUE_PIPELINE**: WP has an active (non-stale) IN_PROGRESS `code-review` pipeline
-3b. **REWORK (requested):** if `targetedReworkAgent(wp)` (§14.15) is this role, return `REWORK` (reason: targeted rework)
 4. **RUN_REVIEW** (re-engagement after rework): WP has at least one prior `code-review` pipeline (excluding auto-cancelled) AND `hasNewUpstreamPassSince(effectiveUpstream, "code-review")` is true — where `effectiveUpstream = resolvePrerequisite("code-review", wp.active_pipeline_stages)` (i.e., `"security-audit"` when active, `"qa"` otherwise). Upstream re-passed after previous review; Reviewer should re-engage regardless of previous review result
 4b. **RUN_REVIEW** (self-rework fallback): most recent code-review pipeline is FAIL AND `resolveFailAgent('code-review', activeStages)` returns `'Reviewer'` (self-rework — code-review FAIL normally routes to Developer, but when `implementation` is not in active stages, the §9.3.1 fallback routes back to Reviewer). Reviewer should re-run. See [§21.67](edge-cases.md#2167-first-active-stage-self-rework-deadlock-legacy-chains-only--see-2172)
 5. **WAIT_FOR_REWORK**: most recent code-review is FAIL AND NOT `hasNewUpstreamPassSince(effectiveUpstream, "code-review")` AND `resolveFailAgent('code-review', activeStages)` does not return `'Reviewer'` — Reviewer cannot act; upstream agents must fix and re-pass first
@@ -255,10 +233,9 @@ Same pattern, applied to `documentation` pipelines:
 1b. **WAIT_FOR_UPSTREAM_REWORK_LIMIT**: Any upstream pipeline type (determined dynamically via `getUpstreamTypes("documentation", wp.active_pipeline_stages)` — at minimum `implementation`, `qa`, and `code-review`, plus `security-audit` and/or `release-engineering` when active) has `rework_counts[type] >= MAX_REWORK_COUNT` — an upstream pipeline is rework-limited; Documentation should not run against results that can no longer be reworked through normal channels. Returns `WAIT` with a note indicating which upstream rework limiter is engaged (see [§21.53](edge-cases.md#2153-upstream-circuit-breaker-propagation))
 2. **RESUME_OR_CANCEL**: stale documentation pipeline
 3. **CONTINUE_PIPELINE**: WP has an active (non-stale) IN_PROGRESS `documentation` pipeline
-3b. **REWORK (requested):** if `targetedReworkAgent(wp)` (§14.15) is this role, return `REWORK` (reason: targeted rework)
 4. **REWORK**: most recent documentation is FAIL (rework action = REWORK — Documentation self-reworks)
-5. **FINALIZE_WP**: WP is IN_PROGRESS, most recent `documentation` pipeline is PASS, all acceptance criteria are met, the freshness check passes (documentation PASS post-dates the most recent first-active-stage pipeline start — see §6.2.1), and `targetedReworkAgent(wp)` (§14.15) is null (`FINALIZE_WP` is not returned while a requested rework is pending). The Documentation agent should mark the WP as COMPLETE.
-5b. **UPDATE_CRITERIA**: WP is IN_PROGRESS, most recent `documentation` pipeline is PASS, the freshness check passes, but NOT all acceptance criteria are `met: true`. The Documentation agent should update criteria (mark as met), rework documentation to address remaining criteria, or — if the unmet criteria are caused by underlying code issues rather than documentation gaps — set the WP to BLOCKED with a `technical` blocker to escalate to the Project Manager (see §21.24). The `technical` blocker SHOULD set `rework_stage` to the stage that must be redone, so that the unblock routes automatically via `rework_requested` (§14.15) instead of waiting for the PM to choose a route.
+5. **FINALIZE_WP**: WP is IN_PROGRESS, most recent `documentation` pipeline is PASS, all acceptance criteria are met, and the freshness check passes (documentation PASS post-dates the most recent first-active-stage pipeline start — see §6.2.1). The Documentation agent should mark the WP as COMPLETE.
+5b. **UPDATE_CRITERIA**: WP is IN_PROGRESS, most recent `documentation` pipeline is PASS, the freshness check passes, but NOT all acceptance criteria are `met: true`. The Documentation agent should update criteria (mark as met), rework documentation to address remaining criteria, or — if the unmet criteria are caused by underlying code issues rather than documentation gaps — set the WP to BLOCKED with a `technical` blocker to escalate to the Project Manager (see §21.24).
 
 > **UPDATE_CRITERIA rework tracking note:** If the Documentation agent chooses to start a new documentation pipeline to address unmet criteria (rather than updating criteria or escalating), this creates a pipeline that is **not tracked as rework** — the most recent documentation pipeline is PASS (not FAIL) and no downstream FAIL exists, so `needsRework = false` in `startPipeline` (§11.1) and `rework_counts.documentation` is not incremented. This is internally consistent (the prior pipeline succeeded; the new one addresses remaining criteria, not a failure) but may be surprising. Implementations that want to track these "criteria-driven re-runs" separately MAY add a distinct counter or metric; the core specification treats them as normal pipeline starts.
 
@@ -273,7 +250,7 @@ Same pattern, applied to `documentation` pipelines:
 
 When a WP's last active stage is not `documentation` (e.g., `code-review` for a verification-only WP), the **FINALIZE_WP** and **UPDATE_CRITERIA** actions are emitted by the agent owning that last active stage instead of Documentation. The conditions are identical to §14.5 priorities 5/5b, generalized via the §6.2.1 helpers:
 
-- **FINALIZE_WP**: WP is IN_PROGRESS, most recent `lastActiveStage(wp)` pipeline is PASS, all acceptance criteria are met, freshness check passes, and `targetedReworkAgent(wp)` (§14.15) is null — `FINALIZE_WP` is not returned while a requested rework is pending. The terminal agent should mark the WP as COMPLETE.
+- **FINALIZE_WP**: WP is IN_PROGRESS, most recent `lastActiveStage(wp)` pipeline is PASS, all acceptance criteria are met, freshness check passes. The terminal agent should mark the WP as COMPLETE.
 - **UPDATE_CRITERIA**: Same as above but acceptance criteria are not fully met.
 
 Each pipeline-owning agent's `getNextAction` implementation SHOULD check whether it is the terminal agent for a given WP (i.e., `resolveNextAgent(ownedPipelineType, wp.active_pipeline_stages) == "Synthesis"`) and, if so, include FINALIZE_WP/UPDATE_CRITERIA at the appropriate priority level.
@@ -288,7 +265,6 @@ Same priority pattern as QA (§14.3), applied to `security-audit` pipelines:
 1b. **WAIT_FOR_UPSTREAM_REWORK_LIMIT**: Any upstream pipeline type (`implementation` or `qa`) has `rework_counts[type] >= MAX_REWORK_COUNT` — the upstream pipeline is rework-limited; Security Auditor should not run against stale implementation/QA results. Returns `WAIT` with a note indicating the upstream rework limiter is engaged (see [§21.53](edge-cases.md#2153-upstream-circuit-breaker-propagation))
 2. **RESUME_OR_CANCEL**: stale security-audit pipeline
 3. **CONTINUE_PIPELINE**: WP has an active (non-stale) IN_PROGRESS `security-audit` pipeline
-3b. **REWORK (requested):** if `targetedReworkAgent(wp)` (§14.15) is this role, return `REWORK` (reason: targeted rework)
 4. **RUN_SECURITY_AUDIT** (re-engagement after rework): WP has at least one prior `security-audit` pipeline (excluding auto-cancelled) AND `hasNewUpstreamPassSince(effectiveUpstream, "security-audit")` is true — where `effectiveUpstream = resolvePrerequisite("security-audit", wp.active_pipeline_stages)` (i.e., `"qa"` in the standard chain). Upstream re-passed after previous security audit; Security Auditor should re-engage
 4b. **RUN_SECURITY_AUDIT** (self-rework fallback): most recent security-audit pipeline is FAIL AND `resolveFailAgent('security-audit', activeStages)` returns `'Security Auditor'` (self-rework — security-audit FAIL normally routes to Developer, but when `implementation` is not in active stages, the §9.3.1 fallback routes back to Security Auditor). Security Auditor should re-run. See [§21.67](edge-cases.md#2167-first-active-stage-self-rework-deadlock-legacy-chains-only--see-2172)
 5. **WAIT_FOR_REWORK**: most recent security-audit is FAIL AND NOT `hasNewUpstreamPassSince(effectiveUpstream, "security-audit")` AND `resolveFailAgent('security-audit', activeStages)` does not return `'Security Auditor'` — Security Auditor cannot act; Developer must fix and re-pass the prerequisite stage first
@@ -309,12 +285,11 @@ Same self-rework pattern as Documentation (§14.5), applied to `release-engineer
 1b. **WAIT_FOR_UPSTREAM_REWORK_LIMIT**: Any upstream pipeline type (determined dynamically via `getUpstreamTypes("release-engineering", wp.active_pipeline_stages)` — at minimum `implementation`, `qa`, and `code-review`, plus `security-audit` when active) has `rework_counts[type] >= MAX_REWORK_COUNT`. Returns `WAIT` with a note indicating which upstream rework limiter is engaged (see [§21.53](edge-cases.md#2153-upstream-circuit-breaker-propagation))
 2. **RESUME_OR_CANCEL**: stale release-engineering pipeline
 3. **CONTINUE_PIPELINE**: WP has an active (non-stale) IN_PROGRESS `release-engineering` pipeline
-3b. **REWORK (requested):** if `targetedReworkAgent(wp)` (§14.15) is this role, return `REWORK` (reason: targeted rework)
 4. **REWORK**: most recent release-engineering is FAIL (self-rework — Release Engineer fixes release/packaging issues)
 5. **RUN_RELEASE_ENGINEERING**: WP with PASS `effectiveUpstream` and no release-engineering pipeline yet, OR `hasNewUpstreamPassSince(effectiveUpstream, "release-engineering")` — where `effectiveUpstream = resolvePrerequisite("release-engineering", wp.active_pipeline_stages)` (i.e., `"code-review"` in the standard chain)
 6. **CLAIM_WP**: READY WP assigned to "Release Engineer" with all dependencies satisfied
 
-> **Self-rework pattern:** Release Engineer follows the same self-rework pattern as Documentation — release-engineering FAIL routes back to Release Engineer itself. The escalation path for code-level issues discovered during release engineering uses the BLOCKED mechanism with a `technical` blocker, consistent with the Documentation escalation path (§21.24); the blocker SHOULD set `rework_stage` to the stage that must be redone so the unblock routes automatically (§14.15).
+> **Self-rework pattern:** Release Engineer follows the same self-rework pattern as Documentation — release-engineering FAIL routes back to Release Engineer itself. The escalation path for code-level issues discovered during release engineering uses the BLOCKED mechanism with a `technical` blocker, consistent with the Documentation escalation path (§21.24).
 >
 > **Scope filter:** The Release Engineer's `getNextAction` only considers WPs where `"release-engineering"` is in `active_pipeline_stages`.
 >
@@ -398,7 +373,7 @@ function isStalePipeline(pipeline):
 
 ### 14.9 Batch Actions (Get Next Actions)
 
-Same logic as single next-action, but collects **all** matching WPs instead of returning the first. Limited by a `max_results` parameter (default: 5). Enables parallel work on independent WPs. Payload fields are carried unchanged in batch results, including `idle_hours` on `ROUTE_PIPELINE_AGENT` and `idle_hours` and `integrity_reason` on `REVIEW_ABANDONED`.
+Same logic as single next-action, but collects **all** matching WPs instead of returning the first. Limited by a `max_results` parameter (default: 5). Enables parallel work on independent WPs.
 
 ### 14.10 Handoff Notes in Recommendations
 
@@ -485,49 +460,3 @@ function hasDownstreamReengagedSince(pipelines, upstreamType):
 > **Interaction with re-engagement that fails again:** When the downstream agent re-engages and FAILs again (e.g., qa-2 FAIL after impl-2 PASS), `hasDownstreamReengagedSince` returns `true` (qa-2 started after impl-2 PASS). The negated guard in priority 5 evaluates `NOT true` → does not fire, so the code falls through to REWORK — correctly routing the Developer to fix the code again. After a new implementation PASS (impl-3), `hasDownstreamReengagedSince` returns `false` (no downstream pipeline started since impl-3 PASS), and the negated guard fires, routing the Developer to WAIT_FOR_DOWNSTREAM until QA re-engages. The net effect: REWORK fires immediately when the downstream agent validates and FAILs, WAIT_FOR_DOWNSTREAM fires when the Developer has delivered a fix that hasn't been validated yet. This prevents the pathological loop identified in §21.52 while preserving immediate rework signaling after repeated failures.
 
 > **Auto-cancelled pipeline exclusion:** Consistent with §21.27, auto-cancelled pipelines are excluded from both the upstream PASS lookup and the downstream re-engagement check.
-
-### 14.14 `hasPendingRoleAction` Algorithm
-
-Returns whether a pipeline-role action for the WP can be derived from the ledger, i.e. some agent other than the Project Manager has a next step, and if not, why. Used by `REVIEW_ABANDONED` (§14.1.2, priority 3b) so that idle WPs with an owner are routed rather than flagged as abandoned.
-
-```pseudocode
-function hasPendingRoleAction(wp) -> { pending: boolean, reason: string? }:
-  activeStages = wp.active_pipeline_stages ?? DEFAULT_PIPELINE_STAGES
-  // Structural rules only — §9b.2 Rules 1–4 (valid types, subsequence of the canonical ordering, no duplicates, non-empty).
-  // Rule 5 (fail-route coverage) is deliberately NOT checked: chains stored before v2.6.0 may fail it and are valid
-  // stored data that still routes through the §9.3.1 fallback (§21.72). Stored chains are never re-validated on read.
-  for each rule in [Rule1, Rule2, Rule3, Rule4]:
-    if rule fails for activeStages:
-      return { pending: false, reason: "active_pipeline_stages violates §9b.2 " + rule }
-  if wp.rework_requested is set:                    // targeted technical blocker, §3.3 / §6.2
-    agent = targetedReworkAgent(wp)                 // §14.15
-    return agent is not null ? { pending: true } : { pending: false, reason: "rework_requested stage has no owner: " + wp.rework_requested }
-  for each stage in getOrderedActiveStages(activeStages):
-    if stage has a PASS pipeline (most recent non-auto-cancelled):
-      continue
-    if stage has an IN_PROGRESS pipeline (most recent non-auto-cancelled):
-      return { pending: true }    // owner has CONTINUE_PIPELINE or RESUME_OR_CANCEL
-    if stage has a FAIL pipeline (most recent non-auto-cancelled):
-      agent = resolveFailAgent(stage, activeStages)   // fail-target has REWORK (§9.3, §9.3.1)
-    else:
-      agent = PIPELINE_AGENT_MAP[stage]               // owner has IMPLEMENT / RUN_* (same walk as §13.1 step 2b)
-    return agent is not null ? { pending: true } : { pending: false, reason: "no agent for stage " + stage }
-  return { pending: true }    // all active stages PASS: terminal agent has FINALIZE_WP (§14.5, §14.5a)
-```
-
-> **Invariant:** for any WP whose chain satisfies §9b.2 Rules 1–4, `pending` is true — `resolveFailAgent` never returns null and every pipeline type has an owner in `PIPELINE_AGENT_MAP`. A false result is therefore evidence of a ledger-integrity failure (a hand-edited or corrupted chain), not of an abandoned agent; `reason` names the failed rule or the unowned stage and is passed through as `REVIEW_ABANDONED.integrity_reason`. The function does not consult `assigned_to`, because `startPipeline` (§11.1) reassigns on start and the pipeline-type owner may continue any IN_PROGRESS WP (§11.1.2).
-
-### 14.15 `targetedReworkAgent` Algorithm
-
-Returns the agent that owns a requested targeted rework, or null when none is pending. Stated once so that every routing site applies the same predicate.
-
-```pseudocode
-function targetedReworkAgent(wp) -> Agent?:
-  if wp.rework_requested is null:
-    return null
-  return PIPELINE_AGENT_MAP[wp.rework_requested]    // null if the stage has no owner
-```
-
-> `rework_requested` is set by `BLOCKED → IN_PROGRESS` from `blocked_by.rework_stage` (§6.2) and cleared when a pipeline of that type starts (§11.1); see §3.3. The role engines (§14.2–§14.5c) emit the existing `REWORK` action with reason "targeted rework"; the PM engine (§14.1.2 3d) emits `ROUTE_PIPELINE_AGENT` with the same reason. No new action type is introduced. The rule keys on `PIPELINE_AGENT_MAP[rework_requested]`, not on an agent's stage list, so it remains correct if an agent ever owns more than one stage. A pending `rework_requested` is treated like a FAIL on that stage.
->
-> **Used by:** §13.1 step 2b, §14.1.2 priority 3d, §14.2–§14.5c (the "REWORK (requested)" priority of each role engine), the §14.5/§14.5a finalisation guard, and §14.14.

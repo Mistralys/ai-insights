@@ -43,9 +43,9 @@ From P06 on, the direction changed from "fix what broke" to "prescribe every cas
 
 These are not topics. They clear the ground.
 
-- **Merge the branch to `main`** so P03 and P04 reach the STABLE server. The v2.10.0 spec is already on the branch (commit `74ea116e`) with no implementation behind it. Either add a short note to the spec README that v2.10.0 is not yet implemented, or keep that commit off `main` until T1 ships. See Open Question 1.
-- **Archive the P01 plan folder** (`docs/agents/plans/2026-10-06-p01-verifier-chain-prevention-personas/`). Its rules are in `ledger-pipeline-configurator.md` (L94, L117) and `ledger-wp-decomposer.md` (L104).
-- **Leave the P07 folder as reference.** Its `plan.md` carries a banner pointing here. The uncommitted refinement (helper placement, `blocked_by` key stripping) is kept, because T2 and T1 can reuse those decisions.
+- **Merge the branch to `main`** so P03 and P04 reach the STABLE server. Done before the merge (plan `2026-11-27-spec-sync-before-merge`): the spec is back at v2.9.0, which the code matches. The v2.10.0 text (commit `74ea116e`) is saved in `docs/agents/projects/workflow-spec-v2.10.0.patch` and described in prose in `docs/agents/projects/revise-specification.md`. See "Spec state at merge".
+- **Archive the P01 plan folder.** Done (commit `8d8a8a13`). Its rules are in `ledger-pipeline-configurator.md` (L94, L117) and `ledger-wp-decomposer.md` (L104).
+- **Leave the P07 folder as reference.** Its `plan.md` carries a banner pointing here. The refinement (helper placement, `blocked_by` key stripping) is committed (`33ccc3f6`), because T2 and T1 can reuse those decisions.
 
 ## Topics
 
@@ -63,6 +63,8 @@ Each topic names where its facts already sit. "P07 step N" means a step of the f
 - Spec: only what this topic needs from the v2.10.1 patch: the shared `wpIdleHours` helper (§14.16), the §11.1.2 "owner continues" wording, the §21.49 phrase (P07 step 1, items 7–9).
 
 **Not in scope.** The rest of the §16.3e matrix (T8), `rework_requested` handling (T7), the engine refactor into per-WP evaluators, unless the plan finds it is needed to keep the two routing paths in step.
+
+**v2.10.0 text.** This topic brings back the relevant part of the v2.10.0 text together with its code, from the patch, and verifies it against §10b.1, §10b.2 and §15.4 as it goes.
 
 **Open questions.** Is the stage walk in the PM engine and in the PM handoff (§13.1 step 2b) shared now (P07's `findStageRoute`) or left duplicated for this topic? Does `max_dispatches_without_progress` belong here or in T8?
 
@@ -102,13 +104,15 @@ Each topic names where its facts already sit. "P07 step N" means a step of the f
 
 **Why parked.** No incident asked for it. It touches every role engine, both finalisation paths, pipeline start and the stage-adjustment guards. Sources if revived: P07 step 1 items 0 (the `rework_requested` parts), 4 (guard 6b) and 5; steps 9, 12 and 14; P07 Deferred Items 4, 8 and 9.
 
+**v2.10.0 text.** Reviving this topic brings back the relevant part of the v2.10.0 text together with its code, from the patch, and verifies it against §10b.1, §10b.2 and §15.4 as it goes.
+
 **Revive when** a real run shows a blocked WP whose fix needed a specific earlier stage and the existing paths (unblock and let the engines route, or a FAIL) could not get it there.
 
 ### T8 — Rest of the §16.3e headless matrix (as needed)
 
 **What it is.** Headless outcomes for the remaining PM actions, beyond the two T1 covers: the `REPAIR_ORPHAN_BLOCKED` surrogate transition, fatal stops, the dispatch-progress counter (`max_dispatches_without_progress`). Sources: spec §16.3e, P07 Deferred Items 1–3.
 
-**Approach.** Take one action at a time, when a real run hits it.
+**Approach.** Take one action at a time, when a real run hits it. Each action brings back its part of the v2.10.0 text together with its code, from the patch, verified against §10b.1, §10b.2 and §15.4 as it goes.
 
 ### T9 — Handoff defects seen in real runs (candidates)
 
@@ -121,7 +125,22 @@ Check each one against current code before planning; either may already be resol
 
 ### T10 — Spec structure (parked)
 
-A shared "common role priorities" section for §14.2–§14.5c, and folding §13.1 step 2b into §14.1.2 3d. Sources: P07 Deferred Item 7. Worth doing only when another topic is already rewriting those sections.
+A shared "common role priorities" section for §14.2–§14.5c, and folding §13.1 step 2b into §14.1.2 3d. Sources: P07 Deferred Item 7. Worth doing only when another topic is already rewriting those sections. It brings back the relevant part of the v2.10.0 text together with its code, from the patch, verified against §10b.1, §10b.2 and §15.4 as it goes.
+
+## Spec state at merge
+
+The spec is v2.9.0 (`shared/workflow-manifest.json` `spec_version` and the spec README agree) and matches the code except for four known divergences. All four exist on `main` today and none was caused by this branch. They are listed, not fixed.
+
+| Divergence | Spec side | Code side | Topic |
+|---|---|---|---|
+| COMPLETE authority | The terminal agent (or PM): `operations.md` L410–L412 ("Only {terminalAgent} (or PM) can mark COMPLETE"), §6.5, §10b.2 | Only Documentation: `mcp-server/src/tools/work-package.ts` L746–L750 | T2 |
+| Role aliases | Implementations "should accept" both short and long forms: `state-machines.md` L222 | Handled inconsistently across guard sites | T3 |
+| `MAX_HANDOFF_DEPTH` floor | 50: `auxiliary-systems.md` L93 (§18.2) | 100: `shared/workflow-manifest.json` L133 (`max_handoff_depth`) | T4 |
+| BLOCKED → READY | "System only": `state-machines.md` L103, L191, L215; `operations.md` L419–L421; `edge-cases.md` §21.21 | §14.1.2 3c (`recommendations.md` L47) tells the PM to "transition it to READY"; the caller rule in the code was not checked | T2 |
+
+**The v2.10.0 text.** It was removed from the spec before the merge because no code implements it and the P07 research found gaps in it (the consolidated algorithms §10b.1, §10b.2 and §15.4 carry none of its rules). The text is in `docs/agents/projects/workflow-spec-v2.10.0.patch`; `docs/agents/projects/revise-specification.md` is its prose brief. `git apply --3way docs/agents/projects/workflow-spec-v2.10.0.patch` is the starting point for a topic that brings part of it back. The patch was taken before the link repairs, so the repaired link lines (15 anchors and one warning symbol) may need a manual merge.
+
+**Version numbers.** v2.10.0 and v2.10.1 are free again. The first topic that ships spec text takes the next version.
 
 ## Suggested order
 
@@ -134,6 +153,6 @@ A shared "common role priorities" section for §14.2–§14.5c, and folding §13
 
 ## Open questions
 
-1. **v2.10.0 on `main`.** Merge the spec as is with a "not yet implemented" note on v2.10.0, or hold the spec commit back until T1? The note is simpler; holding back keeps `main` honest but makes the merge harder.
-2. **T7 in the spec.** Leave the targeted-blocker text in v2.10.0 marked as not implemented, or take it out of the spec until it is revived? Leaving it costs nothing now but every topic that touches the same sections has to step around it.
+1. ~~**v2.10.0 on `main`.**~~ Settled 2026-11-27: v2.10.0 was removed from the spec before the merge (see "Spec state at merge").
+2. ~~**T7 in the spec.**~~ Settled 2026-11-27: the targeted-blocker text is out of the spec until T7 is revived; it is kept in the patch.
 3. **The P07 folder.** When T2 is planned, finalise it into the P07 folder (whose name already fits: "status guard spec alignment") or start a fresh folder and archive P07 as superseded?

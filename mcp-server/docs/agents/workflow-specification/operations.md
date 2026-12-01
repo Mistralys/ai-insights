@@ -528,12 +528,8 @@ function startPipeline(wp, root, pipelineType, agentRole):
   // auto-cancelled pipelines excluded per §21.27)
   isDirectRework = effectiveSamePipelines is not empty AND effectiveSamePipelines.last().status == "FAIL"
   isDownstreamRework = not isDirectRework AND hasDownstreamFail(wp.pipelines, pipelineType, activeStages)
-  // Targeted rework: a technical blocker named this stage as `rework_stage` and the
-  // BLOCKED → IN_PROGRESS unblock set `rework_requested` (§6.2). A pending request for
-  // this pipeline type counts as rework regardless of the prior-state row (§11.2).
-  isTargetedRework = (wp.rework_requested == pipelineType)
   
-  if isDirectRework OR isDownstreamRework OR isTargetedRework:
+  if isDirectRework OR isDownstreamRework:
     counts = wp.rework_counts ?? {}
     // Initialize missing entries to 0 for active stages only
     for each stage in activeStages:
@@ -561,14 +557,6 @@ function startPipeline(wp, root, pipelineType, agentRole):
     summary: []
   }
   wp.pipelines.append(newPipeline)
-  
-  // Clear the targeted-rework instruction — only here, after pipeline creation.
-  // A refused start (circuit breaker above) errors before reaching this point, so it
-  // keeps `rework_requested` set alongside the persisted count (§21.74).
-  // Clearing is safe: the new pipeline's started_at now trips the re-validation guard
-  // (§11.1.1), which forces every downstream stage to re-run.
-  if wp.rework_requested == pipelineType:
-    wp.rework_requested = undefined
   
   // Auto-update assigned agent
   wp.assigned_to = PIPELINE_AGENT_MAP[pipelineType]
@@ -622,12 +610,9 @@ The guard operates in two layers:
 
 ### 11.1.2 Agent Role Validation
 
-The `agentRole` parameter is mandatory. The agent must match the pipeline owner defined in `PIPELINE_AGENT_MAP` (§9.1), with the following exceptions:
+The `agentRole` parameter is mandatory. The agent must match the pipeline owner defined in `PIPELINE_AGENT_MAP` (§9.1), with one exception:
 
 - **PM override:** The Project Manager may start any pipeline type to handle operational scenarios (e.g., restarting a stale pipeline on behalf of an absent agent). A log entry is emitted for auditability.
-- **Owner continues:** The pipeline-type owner (`PIPELINE_AGENT_MAP[pipelineType]`) may always start a pipeline of that type on an IN_PROGRESS work package, regardless of the current `assigned_to` value. `assigned_to` is trailing bookkeeping updated by the pipeline start, not an authorisation gate.
-
-No new guard is needed for a targeted start on an already-PASSed stage: the stage's own most recent pipeline being PASS does not block a new start, and the prerequisite and re-validation guards already apply unchanged.
 
 ### 11.2 Rework Count Semantics
 
@@ -639,9 +624,6 @@ No new guard is needed for a targeted start on an already-PASSed stage: the stag
 | PASS | Downstream IN_PROGRESS (no FAIL) | No change (downstream still validating) |
 | FAIL | N/A | Increment by 1 |
 | IN_PROGRESS | N/A | Cannot start (duplicate guard) |
-| Any (including none, or PASS with no downstream FAIL) | `wp.rework_requested == pipelineType` | Increment by 1 |
-
-> **Branch condition for targeted rework:** The rework branch fires when `isDirectRework OR isDownstreamRework OR isTargetedRework`. A pending `rework_requested` for the pipeline type counts as rework regardless of the prior-state row, and the counter increments exactly once per start under the existing circuit breaker and §21.74 persistence. The increment happens at pipeline start, not at the BLOCKED → IN_PROGRESS unblock: counting at unblock would double-count in the [§21.24](edge-cases.md#2124-documentation-fail-escalation) case, where a documentation FAIL already increments `rework_counts.documentation` on the restart and an unblock-time increment would count the same rework a second time. When a direct or downstream condition also holds, the branch still increments only once.
 
 The `rework_counts` map is absent (`null`/`undefined`) until the first rework on any pipeline type. It is initialized with all-zero entries on first coalesce, then the specific pipeline type's counter is incremented.
 

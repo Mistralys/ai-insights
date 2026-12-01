@@ -16,7 +16,7 @@
 - `mcp-server/docs/agents/workflow-specification/auxiliary-systems.md` §18.2: `MAX_HANDOFF_DEPTH = 50 // Static floor; configurable at runtime via gui-config`.
 - Same file §18.2.1: `effectiveMax = max(MAX_HANDOFF_DEPTH, total_work_packages × 30)`, an example table (0 WPs → 50, 1 → 50, 3 → 90, 5 → 150, 8 → 240), the rationale for ×30 (4–6 happy-path, ~6–9 rework, ~10–15 headroom handoffs per WP), the note that ×30 assumes `MAX_REWORK_COUNT` = 5, and a warning that cancelling WPs shrinks the ceiling.
 - `mcp-server/docs/agents/workflow-specification/walkthrough.md` L144, Appendix A: `MAX_HANDOFF_DEPTH | 50 | Static floor … Effective max = max(50, total_work_packages × 30)`.
-- `mcp-server/docs/agents/workflow-specification/README.md` L5: `**Version:** 2.10.0`. The v2.10.1 patch planned in P07 is not coming as one release since P07 was frozen on 2026-11-27; check the current version when planning.
+- `mcp-server/docs/agents/workflow-specification/README.md` L5: The spec README says `**Version:** 2.9.0`; the v2.10.0 text was removed from the spec before the merge (see `docs/agents/projects/workflow-reliability-topics.md`).
 
 ### Constraints
 - Workflow logic changes go spec first, then code, then tests, then `constraints-workflow.md` (root `AGENTS.md`, Root-Level / Cross-Project table).

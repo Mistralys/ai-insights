@@ -110,45 +110,6 @@ No agent can skip active stages. The terminal agent cannot mark COMPLETE without
 
 Any transition to `BLOCKED` must provide a `blocked_by` object. Transitions to BLOCKED without a reason are rejected.
 
-**`rework_stage` validation:** A `technical` blocker may carry an optional `rework_stage` (§3.5) naming the active stage that owns the fix. The ledger does not record which stage raised a blocker, so "not the raising stage" cannot be checked directly. Instead, the target must be ordered strictly before the latest active stage that has a pipeline, which excludes self-rework and forward targets and is derivable from the ledger. The rule is evaluated against the pipeline state **before** the transition's auto-cancel side effect (§6.2, §21.27), in this order:
-
-```
-validateReworkStage(wp, blocked_by):
-  if blocked_by.rework_stage is absent: return OK              // untargeted blocker, see §21.43
-
-  // (1) only technical blockers may carry a target
-  if blocked_by.type != "technical": reject
-
-  // (2) the target must be an active stage of this WP
-  if blocked_by.rework_stage not in wp.active_pipeline_stages: reject
-
-  // (3) snapshot the WP's pipelines BEFORE any transition side effect.
-  //     The IN_PROGRESS -> BLOCKED transition auto-cancels IN_PROGRESS pipelines; if that ran
-  //     first, the blocking stage's own pipeline would no longer count as the latest stage
-  //     and the ordering check below would compare against the wrong stage.
-  snapshot = copy(wp.pipelines)
-
-  // (4) latest active stage with a non-auto-cancelled pipeline, taken from the snapshot
-  latest = last stage S in wp.active_pipeline_stages
-           such that snapshot has a pipeline of type S with auto_cancelled != true
-  if latest is none: reject                                    // nothing has run yet
-
-  // (5) strictly before that stage (rejects self-rework and forward targets)
-  if index(blocked_by.rework_stage) >= index(latest): reject
-
-  // (6) only now apply the transition side effects, including auto-cancel
-  applyAutoCancel(wp)
-  return OK
-```
-
-**Worked example:** Active stages `implementation → qa → code-review → documentation`. The first three stages have PASSed and `documentation` is IN_PROGRESS. The Documentation agent blocks the WP with a `technical` blocker:
-
-- `rework_stage: "implementation"`, `"qa"` or `"code-review"` is **accepted** — each is strictly before `documentation`, the latest stage with a pipeline.
-- `rework_stage: "documentation"` is **rejected** as self-rework — it is not strictly before itself.
-- If auto-cancel ran *before* validation, the `documentation` pipeline would already be cancelled, the latest non-auto-cancelled stage would become `code-review`, and a `code-review` target would be wrongly rejected as self-rework. Snapshotting first avoids this.
-
-See also §21.76 for the rejection cases and recovery.
-
 ### 21.12 Auto-Unblock Clears blocked_by
 
 Both `BLOCKED → IN_PROGRESS` and `BLOCKED → READY` automatically clear the `blocked_by` field.
@@ -207,7 +168,7 @@ Both `BLOCKED → IN_PROGRESS` and `BLOCKED → READY` automatically clear the `
 - Implementations SHOULD emit a project comment of type `"warning"` when a null timestamp is encountered
 - The system fails safe (returns `false` / does not trigger rework), but the anomaly must be surfaced for investigation
 - **Progress-blocking risk:** The `false` default in `hasNewUpstreamPassSince` (§14.6) means a null timestamp causes the downstream agent (QA, Reviewer, Documentation) to receive `WAIT_FOR_REWORK` indefinitely — even if the upstream agent has already completed rework. This is the safer direction for data integrity (avoiding premature re-engagement on stale data) but it blocks progress until the timestamp is repaired
-- **Recommended mitigation:** The PM's `REVIEW_STALE` action and the `ROUTE_PIPELINE_AGENT` action (§14.1.2, which carries `idle_hours`) will eventually surface the idle WP; `REVIEW_ABANDONED` is a defensive integrity check and is not the mitigation (§21.40). Implementations SHOULD additionally detect the null-timestamp condition during `getNextAction` and emit a specific `REPAIR_TIMESTAMPS` PM action so the anomaly is addressed promptly rather than waiting for the staleness threshold
+- **Recommended mitigation:** The PM's `REVIEW_STALE` / `REVIEW_ABANDONED` actions (§14.1.2) will eventually surface the idle WP. Implementations SHOULD additionally detect the null-timestamp condition during `getNextAction` and emit a specific `REPAIR_TIMESTAMPS` PM action so the anomaly is addressed promptly rather than waiting for the staleness threshold
 
 ### 21.19 Stale Pipeline Detection Limitations
 
@@ -215,7 +176,6 @@ Both `BLOCKED → IN_PROGRESS` and `BLOCKED → READY` automatically clear the `
 - However, if *neither* the owning agent nor the PM queries `getNextAction`, a stale pipeline is never detected
 - The 24-hour threshold means up to 23 hours of idle time if an agent crashes early in a pipeline
 - Implementations may optionally expose a PM "check stale now" action to mitigate this gap
-- In headless runs the orchestrator SHOULD apply the §21.68 recovery to all IN_PROGRESS pipelines on run start or resume rather than waiting for the threshold (§16.3e); `REVIEW_STALE` is never dispatched to a PM agent in headless runs
 
 ### 21.20 Cascade Lock Gap Recovery
 
@@ -248,10 +208,10 @@ Both `BLOCKED → IN_PROGRESS` and `BLOCKED → READY` automatically clear the `
 
 ### 21.24 Documentation FAIL Escalation
 
-- When a documentation pipeline FAILs due to underlying code issues (not documentation quality), the Documentation agent should set the WP to BLOCKED with a `technical` blocker; it SHOULD set `rework_stage: "implementation"` on that blocker so the rework is routed automatically (§3.5, §21.11)
+- When a documentation pipeline FAILs due to underlying code issues (not documentation quality), the Documentation agent should set the WP to BLOCKED with a `technical` blocker
 - This surfaces the issue to the Project Manager via the UNBLOCK_WP action (§14.1.2)
 - The `FAIL_ROUTING_MAP` routes documentation failures to Documentation (self-rework) by design — the blocker mechanism handles the exceptional case of code-caused documentation failures
-- After the PM unblocks the WP, a targeted blocker (`rework_stage` set) routes the rework to the Developer automatically via `rework_requested` (§14.15). Without `rework_stage`, manual coordination is required to route work to the Developer — see [§21.43](#2143-post-technical-blocker-unblock-routing-untargeted-blockers) for the expected PM workflow
+- After the PM unblocks the WP, manual coordination is required to route work to the Developer — see [§21.43](#2143-post-technical-blocker-unblock-routing) for the expected PM workflow
 - See [§9.3](pipeline-routing.md#93-fail_routing_map) for the routing map and escalation path
 
 ### 21.25 Recommendation Engine Priority Semantics
@@ -368,17 +328,16 @@ Both `BLOCKED → IN_PROGRESS` and `BLOCKED → READY` automatically clear the `
 - The WP is not fully orphaned: `startPipeline` (§11.1) auto-updates `assigned_to` to the pipeline owner, so the WP becomes visible to the correct agent once a pipeline is started
 - However, if no pipeline is active (e.g., the WP was claimed and the agent crashed before starting a pipeline), the WP has no owning agent and no recommendation will surface it
 - Self-healing (§17) does not cover WP-level field integrity — it only repairs project-level counters and status
-- **Mitigation:** An IN_PROGRESS WP with null `assigned_to` is routed by `ROUTE_PIPELINE_AGENT` (§14.1.2, priority 3d) and by the owning role's engine (§14.14), neither of which consults `assigned_to`; the owner's `startPipeline` call restores `assigned_to`. No re-claim or unclaim is needed
+- **Mitigation:** The PM action logic `REVIEW_ABANDONED` (§14.1.2, priority 3b) detects IN_PROGRESS WPs with no active pipeline and no recent pipeline activity, which subsumes this null-`assigned_to` case. The PM can then either re-claim on behalf of the correct agent or unclaim the WP (which requires no `IN_PROGRESS` pipelines — already satisfied in this scenario)
 
-### 21.40 Abandoned WP Detection (No Derivable Next Actor)
+### 21.40 Abandoned WP Detection (Claimed but No Pipeline)
 
-- An IN_PROGRESS WP is "abandoned" when it has no IN_PROGRESS pipeline, no pipeline completed within `STALE_PIPELINE_HOURS` (or no pipelines at all), has been IN_PROGRESS for at least `STALE_PIPELINE_HOURS`, **and** `hasPendingRoleAction` (§14.14) is false — the ledger yields no pipeline-role action for it
-- Idleness alone is not abandonment. An idle WP whose next stage has an owner is reported by `ROUTE_PIPELINE_AGENT` (§14.1.2 3d) with `idle_hours`; the owner continues it (§11.1.2). A crashed or disconnected agent is one cause of idleness; a paused automated run is another (§16.3e), and the ledger cannot tell them apart
-- **Grace period:** unchanged — the WP must have been IN_PROGRESS for at least `STALE_PIPELINE_HOURS` (`wpClaimedDuration`, §14.12)
-- **This condition is unreachable on a validated ledger** (§14.14 invariant). `REVIEW_ABANDONED` (§14.1.2 3b, positioned after `REVIEW_STALE` and `ROUTE_PIPELINE_AGENT`) is a defensive integrity check: it fires only when `active_pipeline_stages` violates a structural rule (§9b.2 Rules 1–4; Rule 5 is excluded because legacy chains are valid stored data, §21.72) or a stage resolves to no owner, e.g. after a hand edit, and reports the cause as `integrity_reason`
-- The PM can: (a) repair the WP's active stages (§12.3c) so that routing resumes; (b) cancel it (§21.1) if the WP cannot be made consistent
-- In headless runs the action is fatal (§16.3e)
-- Null-`assigned_to` and PM-claimed WPs (§21.39, §21.49) are not abandoned by this definition: 3d routes them
+- An IN_PROGRESS WP with no IN_PROGRESS pipeline and no pipeline completed within `STALE_PIPELINE_HOURS` (or no pipelines at all) is considered "abandoned" — the claiming agent likely crashed or disconnected before starting work
+- **Grace period:** The WP must have been IN_PROGRESS for at least `STALE_PIPELINE_HOURS` before it is flagged as abandoned. This prevents false positives on freshly claimed WPs where the agent has not yet had time to start a pipeline. Implementations should track the time-of-claim via the WP detail's last status-change timestamp or, as a fallback, the root index's `last_updated` field for the claiming operation
+- Unlike stale pipeline detection (§14.8, §21.19), which requires an IN_PROGRESS pipeline to exist, abandoned WP detection catches the gap where the WP was claimed but no pipeline was ever created
+- The PM's `REVIEW_ABANDONED` action (§14.1.2, priority 3b) surfaces these WPs, positioned after `REVIEW_STALE` because stale pipelines represent more urgent in-flight work
+- The PM can: (a) unclaim the WP (IN_PROGRESS → READY, which clears `assigned_to`), (b) override-claim on behalf of a different agent, or (c) cancel the WP if appropriate
+- This also covers the null-`assigned_to` edge case (§21.39), since the check is based on pipeline activity, not assignment state
 
 ### 21.41 PM Override Handoff Note Attribution
 
@@ -399,9 +358,8 @@ Both `BLOCKED → IN_PROGRESS` and `BLOCKED → READY` automatically clear the `
 - **Recommended extension for safety-critical implementations:** Extend `propagateDependencyReblock` with recursive traversal of the dependency graph, applying the same auto-cancelled pipeline closure pattern and dependency blocker to all transitive dependents. This eliminates the compounding gap at the cost of broader state disruption on reopen. Implementations that adopt this extension should use a visited-set to prevent infinite traversal in case of (invalid) cyclic dependencies
 - **Lighter-weight alternative:** See [§21.59](#2159-cross-wp-staleness-after-dependency-reopens) for a `completePipeline` dependency freshness check that detects cross-WP staleness at the point of consumption without pre-emptive cascade disruption
 
-### 21.43 Post-Technical-Blocker Unblock Routing (Untargeted Blockers)
+### 21.43 Post-Technical-Blocker Unblock Routing
 
-- Since v2.10.0 a targeted technical blocker (one carrying `rework_stage`, §3.5) routes automatically after unblock via `rework_requested` (§14.15). This section covers **untargeted** blockers only
 - When a Documentation agent sets a WP to BLOCKED with a `technical` blocker (§21.24) and the PM subsequently unblocks it (BLOCKED → IN_PROGRESS per §6.2), the WP returns to IN_PROGRESS with `assigned_to` still set to "Documentation" (the last pipeline agent)
 - The recommendation engine for Developer will **not** automatically surface this WP for code rework: no implementation FAIL exists (§14.2 priority 4), no downstream FAIL routed to Developer exists because documentation FAIL is self-rework per FAIL_ROUTING_MAP (§14.2 priority 5), and the WP already has an implementation pipeline (§14.2 priority 6)
 - **Expected PM workflow after unblocking:** The PM must manually coordinate the code rework. Options include: (a) unclaim the WP (IN_PROGRESS → READY, which clears `assigned_to`, requires no IN_PROGRESS pipelines — see §21.13), then have the Developer re-claim it; (b) start an implementation pipeline on behalf of the Developer via PM override (§11.1.2); (c) use a project comment to notify the Developer of the required rework
@@ -454,17 +412,17 @@ The following describes the expected PM/agent workflow after a COMPLETE → IN_P
    - The WP can be immediately re-completed without any new pipeline work — a "no-op reopen"
 
 - **Mitigation for no-op reopens:** Implementations that want to prevent this MAY add a guard requiring at least one pipeline started after the COMPLETE → IN_PROGRESS transition before allowing the WP to transition back to COMPLETE. This is an optional enhancement beyond the core specification (see §21.45)
-- **Terminal-agent-initiated reopens:** When the terminal agent (rather than the PM) reopens a WP, the same structural side effects apply (revision increment, rework count reset, synthesis invalidation, cascade reblock of dependents — potentially cancelling their in-flight pipelines). Because the cascade damage to dependents is irreversible (auto-cancelled pipelines and lost in-progress work), a no-op reopen is particularly harmful. The terminal agent **MUST** perform at least one of: (a) mark one or more acceptance criteria as `met: false` to prevent immediate re-completion, (b) add handoff notes explaining the issue that prompted the reopen, or (c) set the WP to BLOCKED with a `technical` blocker if the issue requires code changes, with `rework_stage` set to the stage that owns the fix (§21.11) so the rework is routed automatically. Without any of these actions, the recommendation engine will immediately offer `FINALIZE_WP` (§14.5, §14.5a) — making the reopen a no-op (§21.45) while dependents have already suffered cascade damage. Implementations SHOULD enforce this by requiring at least one acceptance criterion to be set to `met: false` as part of a terminal-agent-initiated COMPLETE → IN_PROGRESS transition.
+- **Terminal-agent-initiated reopens:** When the terminal agent (rather than the PM) reopens a WP, the same structural side effects apply (revision increment, rework count reset, synthesis invalidation, cascade reblock of dependents — potentially cancelling their in-flight pipelines). Because the cascade damage to dependents is irreversible (auto-cancelled pipelines and lost in-progress work), a no-op reopen is particularly harmful. The terminal agent **MUST** perform at least one of: (a) mark one or more acceptance criteria as `met: false` to prevent immediate re-completion, (b) add handoff notes explaining the issue that prompted the reopen, or (c) set the WP to BLOCKED with a `technical` blocker if the issue requires code changes. Without any of these actions, the recommendation engine will immediately offer `FINALIZE_WP` (§14.5, §14.5a) — making the reopen a no-op (§21.45) while dependents have already suffered cascade damage. Implementations SHOULD enforce this by requiring at least one acceptance criterion to be set to `met: false` as part of a terminal-agent-initiated COMPLETE → IN_PROGRESS transition.
 - **Related edge cases:** §21.34 (FINALIZE_WP gap), §21.44 (rework count reset), §21.45 (re-completion without new work), [§11.1.1](operations.md#1111-re-validation-guard) (re-validation guard WP reopen limitation)
 
 ### 21.49 Agent Role Guard on Work Package Claiming
 
 - The `claimWorkPackage` function ([§10.1](operations.md#101-algorithm)) restricts claiming to **pipeline-owning agents** (Developer, QA, Security Auditor, Reviewer, Release Engineer, Documentation) and the **Project Manager**
-- Non-pipeline agents (Planner, Synthesis) cannot claim WPs — they have no pipeline types to start (§4.1), so a WP claimed by them would be stranded in IN_PROGRESS with no pipeline activity until it is routed by `ROUTE_PIPELINE_AGENT` ([§14.1.2](recommendations.md#1412-project-manager-action-logic) priority 3d) or the owning role's engine (§14.14)
+- Non-pipeline agents (Planner, Synthesis) cannot claim WPs — they have no pipeline types to start (§4.1), so a WP claimed by them would be stranded in IN_PROGRESS with no pipeline activity until the PM notices via `REVIEW_ABANDONED` ([§14.1.2](recommendations.md#1412-project-manager-action-logic))
 - This guard is consistent with the spec's enforcement philosophy: pipeline agent guards exist on `startPipeline` ([§11.1.2](operations.md#1112-agent-role-validation)) and `completePipeline` ([§12.4](operations.md#124-agent-role-validation-on-completion)), and the claiming guard extends this to the entry point of the WP lifecycle
 - The PM is permitted to claim on behalf of any pipeline-owning agent (e.g., re-claiming an abandoned WP), consistent with the PM override pattern used throughout the spec
-- **⚠ PM claiming without follow-up leaves the WP with an unexpected assignee:** When the PM claims a WP, `assigned_to` is set to `"Project Manager"`. No pipeline agent's recommendation engine surfaces WPs assigned to the PM in their `CLAIM_WP` check (Developer checks "unassigned or assigned to Developer"; others check "assigned to this agent"), and the PM cannot start a pipeline without invoking the PM override (§11.1.2). If the PM claims a WP and takes no further action, the WP is invisible to the `CLAIM_WP` checks only while READY; once IN_PROGRESS it is routed by `ROUTE_PIPELINE_AGENT` (§14.1.2 priority 3d) and by the owning role's engine regardless of `assigned_to` (§14.14), and the owner may start its pipeline (§11.1.2), which reassigns the WP. **Best practice:** PM claims should always be followed immediately by either (a) starting a pipeline via PM override on behalf of the intended agent, or (b) unclaiming the WP (IN_PROGRESS → READY) so a pipeline-owning agent can re-claim it
-- **⚠ PM session failure after claiming:** If the PM crashes or disconnects after claiming a WP, the WP does not stall: once IN_PROGRESS, the owning role's engine (§14.14) routes it and the owner may start its pipeline (§11.1.2) without any override of the PM's claim. `REVIEW_ABANDONED` is defensive-only and does not fire for this case (§21.40). In headless orchestration a PM-claimed IN_PROGRESS WP is routed by priority 3d like any other WP (§14.14); the orchestrator acts with PM authority for the actions listed in §16.3e. See §16.3e for session-failure recovery.
+- **⚠ PM claiming without follow-up creates a dead-end:** When the PM claims a WP, `assigned_to` is set to `"Project Manager"`. No pipeline agent's recommendation engine surfaces WPs assigned to the PM in their `CLAIM_WP` check (Developer checks "unassigned or assigned to Developer"; others check "assigned to this agent"), and the PM cannot start a pipeline without invoking the PM override (§11.1.2). If the PM claims a WP and takes no further action, the WP remains invisible to pipeline agents until `REVIEW_ABANDONED` (§14.1.2) eventually fires — telling the PM to fix the problem the PM created. **Best practice:** PM claims should always be followed immediately by either (a) starting a pipeline via PM override on behalf of the intended agent, or (b) unclaiming the WP (IN_PROGRESS → READY) so a pipeline-owning agent can re-claim it
+- **⚠ No escalation path for PM session failure:** If the PM crashes or disconnects after claiming a WP, `REVIEW_ABANDONED` will eventually surface the issue — but it surfaces it *to the PM*, who is also unavailable. No other agent role has the authority to override the PM's claim or unclaim the WP. In headless orchestration, this creates a permanent dead-end until the PM is externally restarted. Implementations that need resilience against PM session failures SHOULD add an external watchdog or allow a supervisor process to act with PM authority for claim recovery.
 
 ### 21.50 No Agent Guard on Work Package Creation
 
@@ -531,7 +489,7 @@ The auto-unblock function (`propagateDependencyUnblock` §15.4) uses a different
 
 - When a release-engineering pipeline FAILs, the `FAIL_ROUTING_MAP` routes to Release Engineer (self-rework), producing a handoff note where `from_agent == to_agent == "Release Engineer"`
 - This follows the same self-referential handoff pattern as Documentation (§21.29) — the note serves as an audit trail and provides failure context for new Release Engineer instances in multi-session workflows
-- The escalation path for code-level issues discovered during release engineering uses the BLOCKED mechanism with a `technical` blocker, consistent with the Documentation escalation path (§21.24); the blocker SHOULD set `rework_stage` (e.g. `"implementation"`) so the rework is routed automatically (§21.11)
+- The escalation path for code-level issues discovered during release engineering uses the BLOCKED mechanism with a `technical` blocker, consistent with the Documentation escalation path (§21.24)
 
 ### 21.57 Synthesis Staleness Detection via Timestamp
 
@@ -774,7 +732,7 @@ When all READY WPs have been claimed and all remaining WPs are IN_PROGRESS, the 
 **Two covered scenarios:**
 
 - **(a) Stage PASS → next stage:** A pipeline stage has completed with PASS and the next active stage has no pipeline started yet. The PM routes to `PIPELINE_AGENT_MAP[nextStage]`, engaging the next agent in the WP's pipeline chain without requiring a READY WP to trigger the handoff.
-- **(b) Freshly-claimed WP with zero pipelines:** A WP was just claimed (status is IN_PROGRESS) but the owning agent has not yet called `startPipeline`. No pipelines exist, so the first active stage has no PASS, no FAIL, and no IN_PROGRESS. The algorithm routes to `PIPELINE_AGENT_MAP[firstActiveStage(wp)]`, providing immediate auto-handoff rather than waiting for the staleness threshold, which now only governs the defensive `REVIEW_ABANDONED` integrity check (§14.1.2 priority 3b, §21.40).
+- **(b) Freshly-claimed WP with zero pipelines:** A WP was just claimed (status is IN_PROGRESS) but the owning agent has not yet called `startPipeline`. No pipelines exist, so the first active stage has no PASS, no FAIL, and no IN_PROGRESS. The algorithm routes to `PIPELINE_AGENT_MAP[firstActiveStage(wp)]`, providing immediate auto-handoff rather than waiting for the `REVIEW_ABANDONED` staleness threshold (§14.1.2 priority 3b) to expire.
 
 **Guards (identical in both §13.1 step 2b and §14.1.2 priority 3d):**
 
@@ -783,11 +741,9 @@ When all READY WPs have been claimed and all remaining WPs are IN_PROGRESS, the 
 - **Upstream IN_PROGRESS:** If the prerequisite stage (via `resolvePrerequisite`) has an IN_PROGRESS pipeline, the WP is skipped — the upstream stage has not finished, making routing to the next stage premature.
 - **Dependency-blocked WPs:** Non-dependency-blocked is a prerequisite for inclusion — WPs with status BLOCKED and a `dependency` blocker type (or absent blocker) are excluded entirely.
 
-**Targeted rework:** A pending `rework_requested` (set by unblocking a targeted `technical` blocker, §21.11, §21.43) is routed before the walk, in both §13.1 step 2b and §14.1.2 priority 3d, to the owner of the requested stage (`targetedReworkAgent`, §14.15).
-
 **Priority ordering:** Step 2b fires only after step 2 (READY WPs) finds no matches, preserving the invariant that READY WPs are always routed before any IN_PROGRESS pipeline-routing logic. Priority 3d in the recommendation engine is similarly positioned after all monitoring/repair priorities (3, 3b, 3c) and before the terminal WAIT.
 
-**Related sections:** [§13.1](handoff.md#131-per-agent-handoff-functions) (PM Handoff step 2b pseudocode), [§14.1.2](recommendations.md#1412-project-manager-action-logic) (priority 3d ROUTE_PIPELINE_AGENT), [§21.46](#2146-pm-handoff-single-return-for-multiple-ready-wps) (single-return limitation and batch action system), [§21.40](#2140-abandoned-wp-detection-no-derivable-next-actor) (defensive `REVIEW_ABANDONED`, integrity failures only)
+**Related sections:** [§13.1](handoff.md#131-per-agent-handoff-functions) (PM Handoff step 2b pseudocode), [§14.1.2](recommendations.md#1412-project-manager-action-logic) (priority 3d ROUTE_PIPELINE_AGENT), [§21.46](#2146-pm-handoff-single-return-for-multiple-ready-wps) (single-return limitation and batch action system), [§21.40](#2140-abandoned-wp-detection-claimed-but-no-pipeline) (REVIEW_ABANDONED for staleness-threshold coverage)
 
 ### 21.71 Cross-WP Dispatch from Non-PM Agents
 
@@ -872,7 +828,6 @@ Rule 5 applies to **every operation that sets `active_pipeline_stages`**, not on
 - **Claim persistence for READY WPs:** `ledger_begin_work` on a READY WP claims first and then applies the guard chain. If the circuit breaker trips, the claim (READY → IN_PROGRESS, assignment) is persisted together with the counter, so the WP is left IN_PROGRESS with no pipeline rather than rolled back to READY. The PM recommendation `REVIEW_REWORK_LIMIT` (§14.1.2) then applies to it
 - **Rework capacity is unchanged:** The threshold comparison is untouched; `MAX_REWORK_COUNT - 1` reworks run and the `MAX`-th start is the refused one. Only the persistence of that final increment is new
 - **Headless resolution:** Once the limit is observable, an automated orchestrator resolves it per §16.3c: the supervisor cancels the WP itself with `agent_role: "Project Manager"`, logs the type and count, makes a best-effort project comment for Synthesis, and re-queries the PM action in the same routing pass. The PM node is not dispatched
-- **Refused targeted start:** The same persistence applies when the refused start is a targeted rework (`rework_requested == pipelineType`, §11.1): the incremented count is persisted, no pipeline is created, and `rework_requested` is retained (it is cleared only by a start that succeeds). The stored count then satisfies `rework_counts[*] >= MAX_REWORK_COUNT`, so `REVIEW_REWORK_LIMIT` takes over (§14.1.2, §16.3c) instead of the run looping on a refused targeted start
 - **Legacy verifier-only chains:** A pre-v2.6.0 WP whose chain has no fixer stage (§21.72, e.g. `["qa", "code-review"]`) self-loops through the `resolveFailAgent` fallback. That loop is bounded by `MAX_REWORK_COUNT` only because the final refused start is now persisted; before this rule the bound was not actually reachable
 - **Related:** [§11.1](operations.md#111-algorithm), [§16.3](dependencies-and-rework.md#163-circuit-breaker), [§16.3c](dependencies-and-rework.md#163c-circuit-breaker-escalation-for-automated-orchestrators), [§14.1.2](recommendations.md#1412-project-manager-action-logic), [§21.27](#2127-auto-cancelled-pipelines), [§21.53](#2153-upstream-circuit-breaker-propagation), [§21.72](#2172-unfixable-verifier-chain-rejection)
 
@@ -916,13 +871,3 @@ Inserting a stage ahead of previously-passed stages does not require manually re
 Re-staging can add `implementation` to a pre-v2.6.0 chain that has none (§21.72), and the resulting chain passes [§9b.2 Rule 5](operations.md#9b2-active-pipeline-stages-validation) — Rule 5 only requires that a fixer stage be active, not that it have real authoring work. Per [§21.67](#2167-first-active-stage-self-rework-deadlock-legacy-chains-only--see-2172), adding `implementation` alone is not a remedy for a decomposition defect: a Developer stage with nothing to author passes on nothing, and the failing check still has nobody to meaningfully fix it. Re-staging is the right tool only where the work package has real authoring work for the newly active stage; otherwise cancel-and-recreate (§21.72) remains the correct recovery.
 
 **Related:** [§12.3c](operations.md#123c-updatepipelinestages) (guards, dual-document write, response shape), [§9b.2](operations.md#9b2-active-pipeline-stages-validation) (validation rules, which this operation reuses unchanged), [§21.44](#2144-rework-count-reset-on-wp-reopen) / [§21.48](#2148-consolidated-reopen-workflow-guidance) (reopen bookkeeping), [§21.67](#2167-first-active-stage-self-rework-deadlock-legacy-chains-only--see-2172) / [§21.72](#2172-unfixable-verifier-chain-rejection) (legacy verifier-only chains), [§21.74](#2174-rework-limit-reached-through-a-refused-start) (persisted rework counters)
-
-### 21.76 Invalid `rework_stage` on a Technical Blocker
-
-**Introduced:** spec v2.10.0, [§3.5](data-model.md#35-supporting-types) (`Blocker.rework_stage`), [§6.2](state-machines.md#62-transition-table), [§21.11](#2111-transition-to-blocked-requires-blocker)
-
-- **Rejection at block time:** A transition to BLOCKED is rejected when `blocked_by.rework_stage` is set and any of these holds: the blocker `type` is not `technical`; the stage is not in `wp.active_pipeline_stages`; no active stage has a (non-auto-cancelled) pipeline yet; or the stage is not ordered strictly before the latest active stage that has a pipeline
-- **Evaluated before auto-cancel:** Validation runs against the pipeline state before the transition's auto-cancel side effect, so a pipeline that is IN_PROGRESS at block time counts as the latest stage (§21.11, §21.27)
-- **First-active-stage rejection is expected:** When the latest pipeline is on the WP's first active stage, nothing is ordered before it, so there is nowhere to send the rework. The blocker then belongs to that stage's own FAIL path (self-rework) or must be untargeted — e.g. a documentation-only WP (`["documentation"]`)
-- **Recovery:** Block again with a valid target, or without `rework_stage` (an untargeted blocker, §21.43)
-- **Related:** [§3.5](data-model.md#35-supporting-types), [§6.2](state-machines.md#62-transition-table), [§21.11](#2111-transition-to-blocked-requires-blocker), [§21.24](#2124-documentation-fail-escalation), [§21.43](#2143-post-technical-blocker-unblock-routing-untargeted-blockers)

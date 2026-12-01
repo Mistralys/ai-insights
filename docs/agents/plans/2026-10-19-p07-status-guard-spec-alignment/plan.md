@@ -1,6 +1,6 @@
 # Plan
 
-> **FROZEN — do not run.** On 2026-11-27 this plan was stopped and its scope split into independent topics. See `docs/agents/projects/workflow-reliability-topics.md` for the topics and the reasons. This plan and its `research-brief.md` remain the fact source for those topics (facts verified 2026-11-25).
+> **FROZEN — do not run.** On 2026-11-27 this plan was stopped and its scope split into independent topics. See `docs/agents/projects/workflow-reliability-topics.md` for the topics and the reasons. This plan and its `research-brief.md` remain the fact source for those topics (facts verified 2026-11-25). The v2.10.0 spec text it builds on was removed from the spec on 2026-11-27 and is kept in `docs/agents/projects/workflow-spec-v2.10.0.patch`.
 
 ## Plan Audit Cycles
 - Audits: 1 (Sonnet 5.5 ×1) — Plan Auditor v1.15.0

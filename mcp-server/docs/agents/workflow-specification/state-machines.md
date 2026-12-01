@@ -71,8 +71,6 @@ Project status updates are **implicit** — they happen as side effects of WP op
 ├───────────────┼────────────────┼──────────────────────────────────────────────────┤
 │ READY         → IN_PROGRESS    │ All dependencies must be COMPLETE or CANCELLED   │
 │ READY         → BLOCKED        │ Must provide blocked_by object                   │
-│               │                │ `blocked_by.rework_stage` validated per §21.11   │
-│               │                │ (before the auto-cancel side effect)             │
 │               │                │ Preserves assigned_to                            │
 │               │                │ Any agent may invoke (see §6.5 design note)      │
 │ READY         → CANCELLED      │ Agent must be "Project Manager"                  │
@@ -84,17 +82,13 @@ Project status updates are **implicit** — they happen as side effects of WP op
 │               │                │ pipeline start of the WP's **first active stage** │
 │               │                │ (freshness check; passes vacuously if no pipeline │
 │               │                │ of the first active stage exists — see §21.10)    │
-│               │                │ `rework_requested` must be absent                │
 │               │                │ Agent must own the WP's **last active stage**     │
 │               │                │ (i.e. PIPELINE_AGENT_MAP[lastActiveStage])        │
 │ IN_PROGRESS   → READY          │ No IN_PROGRESS pipelines on the WP              │
 │               │                │ Agent must be "Project Manager" or current       │
 │               │                │ assignee (wp.assigned_to)                        │
 │               │                │ Clears assigned_to                               │
-│               │                │ Clears `rework_requested`                        │
 │ IN_PROGRESS   → BLOCKED        │ Must provide blocked_by object                   │
-│               │                │ `blocked_by.rework_stage` validated per §21.11   │
-│               │                │ (before the auto-cancel side effect)             │
 │               │                │ All IN_PROGRESS pipelines set to FAIL            │
 │               │                │ (with auto_cancelled = true; see §21.27)         │
 │               │                │ Preserves assigned_to                            │
@@ -105,20 +99,9 @@ Project status updates are **implicit** — they happen as side effects of WP op
 ├───────────────┼────────────────┼──────────────────────────────────────────────────┤
 │ BLOCKED       → IN_PROGRESS    │ Agent must be "Project Manager", current         │
 │               │                │ assignee (wp.assigned_to), or system              │
-│               │                │ If blocked_by.type is "technical" and            │
-│               │                │ blocked_by.rework_stage is set: sets             │
-│               │                │ `rework_requested` = blocked_by.rework_stage and │
-│               │                │ appends a HandoffNote carrying the blocker       │
-│               │                │ description — both before blocked_by is cleared  │
-│               │                │ (§21.12). No rework counter change (counted once │
-│               │                │ when the targeted pipeline starts, §11.2)        │
 │               │                │ Clears blocked_by field                          │
-│ BLOCKED       → BLOCKED        │ Same-state; replaces blocked_by (see below)      │
-│               │                │ `blocked_by.rework_stage` validated per §21.11   │
-│               │                │ (before the auto-cancel side effect)             │
 │ BLOCKED       → READY          │ System-only (auto-unblock path from §15.4)       │
 │               │                │ Clears blocked_by field                          │
-│               │                │ Clears `rework_requested`                        │
 │ BLOCKED       → CANCELLED      │ Agent must be "Project Manager"                  │
 ├───────────────┼────────────────┼──────────────────────────────────────────────────┤
 │ COMPLETE      → IN_PROGRESS    │ Agent must be "Project Manager" or               │
@@ -144,7 +127,7 @@ Project status updates are **implicit** — they happen as side effects of WP op
 Same-state transitions (e.g., READY → READY) are always valid (no-op) **except for transitions to guarded or terminal states**. Specifically:
 - `CANCELLED → CANCELLED` is **not valid** — CANCELLED is strictly terminal with no outward transitions, including self-transitions (see [§21.32](edge-cases.md#2132-cancelled-self-transition-prohibition))
 - `COMPLETE → COMPLETE` still requires the last-active-stage agent guard (agent identity check only — the full completion guards of acceptance criteria, last-active-stage pipeline PASS, and freshness check are **not** re-evaluated for same-state no-ops)
-- `BLOCKED → BLOCKED` still requires a `blocked_by` object (with `rework_stage` validated per §21.11); the new blocker **replaces** the existing one, including its `rework_stage`
+- `BLOCKED → BLOCKED` still requires a `blocked_by` object; the new blocker **replaces** the existing one
 - All other same-state transitions are pure no-ops that skip validation
 
 > **Same-state behavioral asymmetry:** `BLOCKED → BLOCKED` and `COMPLETE → COMPLETE` are both listed as same-state transitions, but they differ fundamentally in semantics. `BLOCKED → BLOCKED` is a **substantive operation** — it replaces the `blocked_by` payload, requires agent guards (PM or assignee), and enforces blocker-type transition rules (see §6.2 replacement rule). `COMPLETE → COMPLETE` is a **pure no-op** — only the agent identity is checked (must be the last-active-stage agent or PM); no data is modified. The asymmetry arises because BLOCKED carries mutable metadata (`blocked_by`) that same-state transitions can validly update, whereas COMPLETE has no analogous mutable field that a same-state call would change.
@@ -203,9 +186,9 @@ The **freshness check** compares the most recent PASS of `lastActiveStage` again
 ```
 
 > **Complete transition list** (all transitions from §6.2, for verification):
-> - **READY →** IN_PROGRESS (claim), BLOCKED (any agent; requires blocker; `rework_stage` validated per §21.11), CANCELLED (PM only)
-> - **IN_PROGRESS →** COMPLETE (last-active-stage agent only; refused while `rework_requested` is set), READY (unclaim; clears `rework_requested`), BLOCKED (any agent; requires blocker; `rework_stage` validated per §21.11 before auto-cancelling pipelines), CANCELLED (PM only)
-> - **BLOCKED →** IN_PROGRESS (PM/assignee/system; a targeted technical blocker sets `rework_requested`), READY (auto-unblock only; clears `rework_requested`), CANCELLED (PM only)
+> - **READY →** IN_PROGRESS (claim), BLOCKED (any agent; requires blocker), CANCELLED (PM only)
+> - **IN_PROGRESS →** COMPLETE (last-active-stage agent only), READY (unclaim), BLOCKED (any agent; requires blocker; auto-cancels pipelines), CANCELLED (PM only)
+> - **BLOCKED →** IN_PROGRESS (PM/assignee/system), READY (auto-unblock only), CANCELLED (PM only)
 > - **COMPLETE →** IN_PROGRESS (reopen: PM or last-active-stage agent), CANCELLED (PM only; no cascade)
 > - **CANCELLED →** *(none; strictly terminal)*
 
