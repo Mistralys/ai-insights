@@ -7,6 +7,8 @@ id: ledger-2-pm
 cc_file_name: 2-project-manager.md
 da_file_name: 2-project-manager.md
 changelog: |
+  3.16.0 (2026-11-26): Step 2 stops on a stub milestone plan and sends the user to the Planner, so a stub is
+    never reported as a missing research brief
   3.15.0 (2026-10-29): The five sub-agent dispatch steps now continue on the agent's report rather than its task
     notification. The shared `subagent-wait-claude-code` section now continues on a sub-agent's hand-back when it
     carries the final report, and waits for the task notification only when the report says another agent is still

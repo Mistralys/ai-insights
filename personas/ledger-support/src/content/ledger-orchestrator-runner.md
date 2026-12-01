@@ -308,7 +308,7 @@ If errors or warnings occurred, append:
 
 ## Workflow
 
-1. **Receive Plan Path:** Obtain the plan document path from the user. If none is provided and a Markdown file is open in the editor, confirm it as the plan document before proceeding.
+1. **Receive Plan Path:** Obtain the plan document path from the user. If none is provided and a Markdown file is open in the editor, confirm it as the plan document before proceeding. Where the plan opens with a stub marker, stop before pre-flight and tell the user to finalize it with the Planner first.
 2. **Locate ai-insights Workspace:** Resolve `$AI_INSIGHTS_ROOT` per the Operational Protocol § Pre-Flight. If the workspace cannot be found, stop and ask the user to set the variable.
 3. **Run Pre-Flight:** Execute `node scripts/preflight-orchestrator.js --plan {PLAN_PATH}`. If any check fails, report the failure and suggested fix — do not proceed.
 4. **Resolve Project Root:** Determine the plan's project root directory (closest ancestor with `.git`, `package.json`, etc.) for the `--project-path` flag.

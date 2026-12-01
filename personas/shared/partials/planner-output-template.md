@@ -22,6 +22,13 @@
 | {UUID} | {title} | {the specific claim the change invalidates or supersedes} | {{agent_ledger_knowledge_curator}} (Targeted Reconciliation) |
 {{/if}}
 
+## Milestones
+{Optional — omit the section entirely unless the request was split into milestones. The same table appears in every milestone plan of the project. Name each sibling by its plan name — the folder name without the date prefix, never a path or link; mark this plan's row with "(this plan)". No status column — a stub states its own status in its marker. A milestone plan's title reads `# Plan — {Project name} MS{NN}: {Milestone name}` instead of `# Plan`.}
+
+| Milestone | Plan | Delivers |
+|-----------|------|----------|
+| MS{NN} | `{PLAN_NAME}` | {One line on what the milestone delivers} |
+
 ## Summary
 {One-paragraph summary of the overall goal}
 
@@ -74,7 +81,7 @@
 - {What this plan intentionally ignores}
 
 ## Human Actions
-{Optional — omit the section entirely when the plan needs none. Every action only a person can perform: an account created, a credential issued, a service enabled, an approval given. Each one is a prerequisite the user completes before the run starts or a follow-up after it ends — never an entry in Detailed Steps, which agents execute unattended.}
+{Optional — omit the section entirely when the plan needs none. Every action only a person can perform: an account created, a credential issued, a service enabled, an approval given. Each one is a prerequisite the user completes before the run starts or a follow-up after it ends — never an entry in Detailed Steps, which agents execute unattended. A milestone plan followed by a stub always carries an `After the run` row: "Finalize MS{NEXT_NN} with the Planner, passing this plan's `synthesis.md`", because finalizing is a new Planner session that a person starts. Where the next milestone is already a full plan, the row reads "Integrate this plan's `synthesis.md` into MS{NEXT_NN} with the Planner" instead.}
 
 | # | Action | When | Why an agent cannot do it |
 |---|--------|------|---------------------------|
@@ -117,4 +124,37 @@ Number each acceptance criterion with an `AC-{NN}:` prefix (zero-padded, sequent
 - **Workflow:** {ledger | standalone}
 - **Rationale:** {One sentence explaining the recommendation}
 {{/if}}
+```
+
+### Stub Plan Template
+
+A milestone that is not planned in full is written from this template instead of the full one, and gets no `research-brief.md`. The marker line directly under the title is what identifies a stub — to the user, to the Planner finalizing it later, and to any agent handed the file by mistake.
+
+```markdown
+# Plan — {PROJECT_NAME} MS{NN}: {MILESTONE_NAME}
+
+{{> stub-plan-marker}}
+
+## Milestones
+{The same table as in every sibling plan — see the full template}
+
+## Summary
+{What this milestone delivers, in two or three sentences}
+
+## Scope
+- {What the milestone covers — a capability or area, not an implementation step}
+
+## Dependencies
+- {What this milestone needs from earlier milestones, by MS number}
+
+## Out of Scope
+{Optional — omit when nothing borders this milestone closely enough to be mistaken for it}
+- {What a later milestone or a separate plan covers instead}
+
+## Open Questions
+{Optional — omit when there are none. Decisions the finalizing session has to settle before research starts.}
+- {Question}
+
+## Deferred Items
+{Optional — omit unless synthesis items were integrated into this stub and some were deferred. Same table as in the full template.}
 ```

@@ -7,6 +7,23 @@ id: ledger-1-planner
 cc_file_name: 1-planner.md
 da_file_name: 1-planner.md
 changelog: |
+  2.15.0 (2026-11-26): Finalize is now defined once as turning a stub milestone plan into a full plan through
+    the complete workflow, with its own Stub Finalization mode row; the stub marker lives in the shared `stub-plan-marker`
+    partial and itself tells other agents not to act on a stub. The Milestones table names siblings
+    by plan name — the folder name without its date prefix — so re-dating or archiving a folder needs no link
+    rewrites. A changed milestone list appends new numbers, updates every unarchived sibling
+    and leaves archived tables as snapshots. Synthesis items integrated into a full plan name their synthesis
+    per step, leave the audit counters alone and ask for another review pass; a milestone plan followed by
+    another gets an After the run row to finalize or integrate into it. Milestone Core Rules reduced to the
+    three the prose does not already carry
+  2.14.1 (2026-11-26): Milestone split criteria — the Planner states a work-package estimate after the
+    scope sketch and proposes milestones only where it passes 14 WPs and the work has a clean cut that
+    ships on its own; a large request without one stays a single plan, with the reason given
+  2.14.0 (2026-11-25): Milestone plans — a request split into milestones gets one plan per milestone,
+    numbered MS{NN} in folder (lowercase) and title; only MS01 is planned in full by default, the rest
+    are marked stubs without a research brief, and every plan carries the same Milestones table.
+    A stub plan path finalizes that milestone; a synthesis given with a plan path integrates the
+    synthesis' actionable items into that plan instead of opening a rework plan
   2.13.0 (2026-10-01): Added an Acceptance Oracles rule and a matching checklist item — a before/after
     diff oracle now gets its own early, dependency-free capture step, ordered before any step that
     mutates what it snapshots, with its storage location recorded in the plan; no path is prescribed

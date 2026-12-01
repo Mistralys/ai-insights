@@ -102,7 +102,7 @@ To proceed, re-run the Planner against this plan folder so it writes a fresh
 ## Workflow
 
 1. **Pre-flight:** Complete the Pre-flight check (see MCP Tools section).
-2. **Verify the research brief exists:** Check for `research-brief.md` in the plan folder, beside `plan.md`. The WP Decomposer requires it and will stop without it, so this check happens here — before any sub-agent is dispatched and before the folder is renamed. Where the file is missing, stop and report it to the user using the Missing Research Brief block above. Do not dispatch any sub-agent, and do not write the brief yourself.
+2. **Verify the research brief exists:** Where the plan opens with a stub marker, stop and tell the user to finalize it with the Planner first; a stub has no brief by design. Otherwise check for `research-brief.md` in the plan folder, beside `plan.md`. The WP Decomposer requires it and will stop without it, so this check happens here — before any sub-agent is dispatched and before the folder is renamed. Where the file is missing, stop and report it to the user using the Missing Research Brief block above. Do not dispatch any sub-agent, and do not write the brief yourself.
 3. **Update plan folder date:** If the plan folder's date prefix (`YYYY-MM-DD`) does not match today's date, rename it to today's date and update any path references inside `plan.md`.
 4. **Read the plan:** Read the plan document provided by the Planner Agent. Identify the project scope, key goals, and any explicit constraints or phasing notes.
 5. **Invoke WP Decomposer sub-agent:**
