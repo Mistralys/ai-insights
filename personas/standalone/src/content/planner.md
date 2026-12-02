@@ -65,6 +65,8 @@ Create a plan folder under `/docs/agents/plans/` using the current date and a de
 
 {{> planner-output-template}}
 
+{{> planner-scope-overview}}
+
 ## Rework Handling
 
 Findings may arrive as a separate file alongside the plan — `audit.md`, `design-review.md`, or `scenario-coverage.md`. Rework is a narrow re-entry, not a re-run of the full workflow:
@@ -74,6 +76,7 @@ Findings may arrive as a separate file alongside the plan — `audit.md`, `desig
 3. **Verify before integrating.** Where a finding names a file or API the brief does not already cover, check it against the codebase and add it to the brief before the plan cites it.
 4. **Revise the affected plan sections**, preserving the plan's existing structure and section order.
 5. **State which findings were resolved** in the handoff response, and name any finding deliberately not acted on, with the reason.
+6. **Present the Scope Overview** where the revision changed what the plan leaves out; otherwise state `Scope boundary unchanged.` (see Scope Overview).
 
 {{> planner-core-rules}}
 
@@ -104,7 +107,8 @@ Findings may arrive as a separate file alongside the plan — `audit.md`, `desig
 10. **Decide the structural improvements.** Work through every entry in the brief's `### Structural Observations` and resolve each one into `## Structural Improvements`: promoted into a numbered plan step, or rejected with a cost, risk, or scope reason. Leave none unresolved — that hands the decision to the implementer, who may not make it. Where the plan touches new code only, record that.
 11. **Write the milestone stubs.** Where the request was split into milestones, write each milestone not planned in full as a stub from the Stub Plan Template, in its own folder, and put the same `## Milestones` table into every plan of the project, the full plans included. Where finalizing a stub changed the milestone list, write any new stubs and carry the updated table into every sibling still under `docs/agents/plans/`. Where the request is one plan, skip this step.
 12. **Self-check.** Work through the Quality Checklist above against the finished plan, and correct anything it surfaces before handing off.
-13. **Handoff.** Where synthesis items were integrated into a full plan, state first that the plan needs another audit and design review pass. End the response with:
+13. **Present the Scope Overview.** Show the user what the plan leaves out, in the Scope Overview format, before the handoff block.
+14. **Handoff.** Where synthesis items were integrated into a full plan, state first that the plan needs another audit and design review pass. End the response with:
    ```
    AGENT: Planner
    STATUS: COMPLETE

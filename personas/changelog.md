@@ -14,6 +14,8 @@
 - Ledger, Ledger-Support: PM and Orchestrator Runner stop on a stub plan before starting a run.
 - Ledger, Standalone: milestone plans name siblings by date-free plan name; no link rewrites.
 - Standalone: plan reviewers treat other milestones as scope and review integrated synthesis steps.
+- Standalone: Git Committer stages untracked files that belong to a commit group without asking.
+- Ledger, Standalone: Planner lists out-of-scope and deferred items after writing or changing plans.
 
 ## v3.40.0 - Task Reconciliation at Synthesis, Browser Tool
 

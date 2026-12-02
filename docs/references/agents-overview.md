@@ -3,7 +3,7 @@
 
 # AI Insights — Agent Persona Overview
 
-> **Generated:** 2026-12-01
+> **Generated:** 2026-12-02
 > **Total Personas:** 45
 
 This document provides a complete overview of all AI agent personas available in the AI Insights project. The system uses a structured multi-agent workflow where specialized personas handle different aspects of software development, from planning through implementation, review, and release.
@@ -54,7 +54,7 @@ These agents manage the ledger workflow infrastructure: initializing projects, d
 ---
 ## Ledger Pipeline Personas (9-Stage Workflow)
 
-### Stage 1 — Planner (v2.15.0)
+### Stage 1 — Planner (v2.16.0)
 
 **Identity:** Chief Product Officer (CPO)
 
@@ -258,7 +258,7 @@ Analyze codebase changes, identify documentation gaps, and update READMEs, API r
 
 ---
 
-### Git Committer (v1.10.0)
+### Git Committer (v1.11.0)
 
 **Identity:** Configuration Management Engineer
 
@@ -335,7 +335,7 @@ Orchestrate iterative plan refinement: architectural review, finding integration
 
 ---
 
-### Planner — Standalone (v2.9.0)
+### Planner — Standalone (v2.10.0)
 
 **Identity:** Chief Product Officer (CPO)
 
