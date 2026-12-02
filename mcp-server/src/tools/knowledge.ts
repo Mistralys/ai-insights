@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { KnowledgeStoreManager } from '../storage/knowledge-store.js';
 import { resolveLedgerRoot } from '../utils/ledger-root.js';
 import { InsightScope, SLUG_REGEX } from '../schema/knowledge.js';
-import { confidenceInput, nonNegativeIntInput, positiveIntInput } from '../schema/common.js';
+import { confidenceInput, nonNegativeIntInput, positiveIntInput, uuidField } from '../schema/common.js';
 import { now } from '../utils/timestamp.js';
 import type { Insight } from '../schema/knowledge.js';
 import {
@@ -291,9 +291,7 @@ async function listInsights(args: z.infer<typeof ListInsightsSchema>) {
 // ─── Tool: ledger_update_insight ──────────────────────────────────────────
 
 const UpdateInsightSchema = z.object({
-  id: z
-    .string()
-    .uuid()
+  id: uuidField()
     .describe(
       'UUID of the insight to update (as returned in the id field of a previous response).'
     ),
@@ -323,9 +321,7 @@ const UpdateInsightSchema = z.object({
       'Values outside this range are rejected. ' +
       'A string-encoded number (e.g. "0.9") is also accepted and converted.'
     ),
-  superseded_by: z
-    .string()
-    .uuid()
+  superseded_by: uuidField()
     .optional()
     .describe('Optional. UUID of the insight that supersedes this one.'),
 });
@@ -404,9 +400,7 @@ async function updateInsight(args: z.infer<typeof UpdateInsightSchema>) {
 // ─── Tool: ledger_delete_insight ─────────────────────────────────────────
 
 const DeleteInsightSchema = z.object({
-  id: z
-    .string()
-    .uuid()
+  id: uuidField()
     .describe(
       'UUID of the insight to delete (as returned in the id field of a previous response).'
     ),

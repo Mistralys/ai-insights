@@ -18,7 +18,10 @@ a headless run can act on it.
 - Tools: Consolidated the duplicated pipeline-start guard chain into one shared helper.
 - Tools: New derived tool registry replaces the hand-maintained tool list and startup log.
 - Tools: Schema and startup-log tests now derive expectations from the registry, closing a gap.
+- Tools: UUID fields share one validator that keeps the lenient v3 format.
 - Tools: Completed help documentation for four previously undocumented tools.
+- GUI: Repository API validation errors now name the failing field.
+- Internal: GUI handlers share `validationError()` / `zodValidationError()` from `src/gui/errors.ts`.
 - Tests: Added a registry-derived suite that fails automatically when a tool lacks help coverage.
 - Tests: Added coverage for the registry, the shared start-guard helper, and the PM role guard.
 - Tests: A parity suite pins that both start tools agree on outcome and rework counts.
@@ -28,6 +31,10 @@ a headless run can act on it.
   the rework-limit handling; it no longer asserts that the stage list is immutable.
 - Docs: Manifest and agent guide describe the registry, shared guard helper, and new tool.
 - Docs: Workflow specification: repaired 15 broken cross-reference anchors and an unrendered warning symbol.
+- Security: Upgraded zod to v4 to fix GHSA-mrhx-c7xc-m3w5 (memory exhaustion).
+- Security: Raised vitest to a patched 4.x for the @vitest/mocker advisories.
+- Tests: Schema-integrity guard now checks the real tools/list response.
+- Docs: Outer-schema rule and testing guidance updated for zod 4.
 
 ## v2.13.0 - Task Tools and Name Mapping Tolerance
 

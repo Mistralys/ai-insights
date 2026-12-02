@@ -486,6 +486,16 @@ describe('WP-013: Store-aware repository management', () => {
 
     // AC-3: invalid target_store_id ────────────────────────────────────
 
+    it('malformed body reports fieldErrors details and a field-naming message', async () => {
+      await expect(
+        handleMoveRepo(ledgerRoot, 'any-repo', {})
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        message: expect.stringMatching(/^Invalid request body: target_store_id:/),
+        details: { target_store_id: [expect.any(String)] },
+      });
+    });
+
     it('AC-3: invalid target_store_id returns VALIDATION_ERROR', async () => {
       await handleCreateRepo(ledgerRoot, makeBody({ id: 'any-repo', folder_names: ['ar'], store_id: 'store-a' }));
 

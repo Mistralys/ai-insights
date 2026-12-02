@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SLUG_REGEX as _SLUG_REGEX } from './common.js';
+import { SLUG_REGEX as _SLUG_REGEX, uuidField } from './common.js';
 
 /**
  * Insight scope enum.
@@ -42,7 +42,7 @@ export const SLUG_REGEX = _SLUG_REGEX;
  *   initial creation.
  */
 export const InsightSchema = z.object({
-  id: z.string().uuid(),
+  id: uuidField(),
   scope: InsightScope,
   repository_name: z.string().regex(SLUG_REGEX).optional(),
   origin_plan: z.string().regex(SLUG_REGEX).optional(),
@@ -54,7 +54,7 @@ export const InsightSchema = z.object({
   created_at: z.string(),
   updated_at: z.string().optional(),
   confidence: z.number().min(0).max(1),
-  superseded_by: z.string().uuid().optional(),
+  superseded_by: uuidField().optional(),
 });
 export type Insight = z.infer<typeof InsightSchema>;
 

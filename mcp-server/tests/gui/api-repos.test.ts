@@ -248,6 +248,16 @@ describe('WP-006 Repository Registry API Handlers', () => {
       ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     });
 
+    it('AC-2: invalid id reports fieldErrors details and a field-naming message', async () => {
+      await expect(
+        handleCreateRepo(ledgerRoot, makeCreateBody({ id: 'invalid id!' }))
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        message: expect.stringMatching(/^Invalid request body: id:/),
+        details: { id: [expect.any(String)] },
+      });
+    });
+
     it('AC-2: rejects id starting with a hyphen', async () => {
       await expect(
         handleCreateRepo(ledgerRoot, makeCreateBody({ id: '-bad-start' }))
@@ -349,6 +359,16 @@ describe('WP-006 Repository Registry API Handlers', () => {
         ledgerRoot,
         makeCreateBody({ id: 'base-repo', label: 'Base', folder_names: ['base-folder'] })
       );
+    });
+
+    it('AC-3: empty label reports fieldErrors details and a field-naming message', async () => {
+      await expect(
+        handleUpdateRepo(ledgerRoot, 'base-repo', { label: '' })
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        message: expect.stringMatching(/^Invalid request body: label:/),
+        details: { label: [expect.any(String)] },
+      });
     });
 
     it('AC-3: updates label when supplied', async () => {

@@ -433,6 +433,8 @@ export const TOOL_MODULES: readonly ToolModuleEntry[] = [
 
 **Rationale:** Prevents writing invalid data to disk.
 
+**Zod baseline:** Zod 4 is the baseline. `uuidField()` (`z.guid()`) keeps zod 3's lenient UUID format on purpose, so IDs written by earlier versions, migrations or hand edits keep validating; do not tighten it to RFC-strict `z.uuid()` as part of a dependency change.
+
 ---
 
 ## Counter Self-Healing

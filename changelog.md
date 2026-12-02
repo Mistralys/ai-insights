@@ -22,6 +22,7 @@ supervisor now handles rework-limited and halted work packages correctly.
 - Orchestrator: Fixed the halted-WP sweep re-cancelling an already-cancelled work package.
 - Orchestrator: Live LLM tests are now gated by default as documented.
 - CI: New Root Scripts Tests job now covers the root-level scripts test suite.
+- Security: Raised the workspace-root vitest to a patched 4.x for the @vitest/mocker advisories.
 - Docs: Workflow specification's mutability and operation sections describe the new tool.
 - Docs: Workflow specification: repaired 15 broken cross-reference anchors and an unrendered warning symbol.
 - Docs: Updated root, MCP server, and orchestrator documentation accordingly.

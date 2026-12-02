@@ -45,7 +45,8 @@ import { join } from 'path';
 import { spawn } from 'child_process';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
-import { ApiError } from '../src/gui/errors.js';
+import { uuidField } from '../src/schema/common.js';
+import { ApiError, validationError } from '../src/gui/errors.js';
 import { WORKSPACE_ROOT } from '../src/utils/ledger-root.js';
 import { resolveNameMappingPath } from '../src/utils/name-mapping.js';
 import {
@@ -67,10 +68,6 @@ export { ApiError };
 // ---------------------------------------------------------------------------
 // Private helpers
 // ---------------------------------------------------------------------------
-
-function validationError(message: string, details?: unknown): never {
-  throw new ApiError('VALIDATION_ERROR', message, details);
-}
 
 function conflictError(message: string, details?: unknown): never {
   throw new ApiError('CONFLICT', message, details);
@@ -145,7 +142,7 @@ export async function handleGetModels(): Promise<ModelEntry[]> {
  */
 const SaveModelsBodySchema = z.array(
   z.object({
-    id: z.string().uuid().optional(),
+    id: uuidField().optional(),
     name: z.string().min(1),
     slug: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9 .()\-]*$/),
     cc_model: z.string().min(1).default('inherit'),
@@ -411,8 +408,8 @@ export async function handleUpdateAssignments(
  */
 const ReplaceModelBodySchema = z
   .object({
-    old_model_id: z.string().uuid(),
-    new_model_id: z.string().uuid(),
+    old_model_id: uuidField(),
+    new_model_id: uuidField(),
   })
   .strict();
 

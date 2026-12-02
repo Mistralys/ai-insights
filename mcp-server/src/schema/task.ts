@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uuidField } from './common.js';
 
 /**
  * Task schema module.
@@ -27,12 +28,12 @@ const VALID_FILTER_IDS_MESSAGE = `Color filter values must be one of: ${TASK_COL
 
 /** A palette id, or `''` for no colour. `null` is deliberately rejected. */
 export const TaskColorInput = z.enum([...TASK_COLOR_IDS, ''], {
-  errorMap: () => ({ message: VALID_IDS_MESSAGE }),
+  error: () => VALID_IDS_MESSAGE,
 });
 
 /** Colour filter entry: a palette id or `'none'` (tasks without a colour). */
 const TaskColorFilterEntry = z.enum([...TASK_COLOR_IDS, 'none'], {
-  errorMap: () => ({ message: VALID_FILTER_IDS_MESSAGE }),
+  error: () => VALID_FILTER_IDS_MESSAGE,
 });
 
 /** Colour filter: 1–17 entries, deduplicated. Entries combine as OR. */
@@ -71,7 +72,7 @@ const TagInput = z.string().transform((raw, ctx) => {
   const tag = normaliseTag(raw);
   if (tag === null) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: `Invalid tag "${raw}": use letters, digits and hyphens, starting with a letter or digit, at most 32 characters.`,
     });
     return z.NEVER;
@@ -110,7 +111,7 @@ export const TaskReferenceInput = z.string().max(64).nullable();
 
 /** Permissive storage schema: `color` accepts any short string on read. */
 export const TaskSchema = z.object({
-  id: z.string().uuid(),
+  id: uuidField(),
   reference: z.string().max(64).nullable().optional(),
   text: z.string(),
   tags: z.array(z.string()),

@@ -40,7 +40,7 @@
 import { readdir } from 'fs/promises';
 import { join } from 'path';
 import { z } from 'zod';
-import { ApiError } from '../src/gui/errors.js';
+import { ApiError, validationError, zodValidationError } from '../src/gui/errors.js';
 import {
   loadRegistry,
   saveRegistry,
@@ -65,10 +65,6 @@ export { ApiError };
 // ---------------------------------------------------------------------------
 // Private helpers
 // ---------------------------------------------------------------------------
-
-function validationError(message: string, details?: unknown): never {
-  throw new ApiError('VALIDATION_ERROR', message, details);
-}
 
 /**
  * Returns the current ISO 8601 timestamp string.
@@ -447,10 +443,7 @@ export async function handleCreateRepo(
 ): Promise<RepositoryEntry> {
   const parsed = RepoCreateBodySchema.safeParse(body);
   if (!parsed.success) {
-    validationError(
-      'Invalid request body.',
-      parsed.error.flatten().fieldErrors
-    );
+    zodValidationError('Invalid request body', parsed.error);
   }
 
   const { id, label, folder_names, vision, store_id } = parsed.data;
@@ -543,10 +536,7 @@ export async function handleUpdateRepo(
   // existingIndex must be valid since findEntryInStores already found the entry
   const parsed = RepoUpdateBodySchema.safeParse(body);
   if (!parsed.success) {
-    validationError(
-      'Invalid request body.',
-      parsed.error.flatten().fieldErrors
-    );
+    zodValidationError('Invalid request body', parsed.error);
   }
 
   const { label, folder_names, vision } = parsed.data;
@@ -653,7 +643,7 @@ export async function handleMoveRepo(
 
   const parsed = RepoMoveBodySchema.safeParse(body);
   if (!parsed.success) {
-    validationError('Invalid request body.', parsed.error.flatten().fieldErrors);
+    zodValidationError('Invalid request body', parsed.error);
   }
   const { target_store_id } = parsed.data;
 

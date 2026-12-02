@@ -133,6 +133,25 @@ async function expectApiError(fn: () => Promise<unknown>, code: string): Promise
   }
 }
 
+async function catchApiError(fn: () => Promise<unknown>): Promise<InstanceType<typeof ApiError>> {
+  try {
+    await fn();
+  } catch (err) {
+    expect(err).toBeInstanceOf(ApiError);
+    return err as InstanceType<typeof ApiError>;
+  }
+  throw new Error('expected an ApiError to be thrown');
+}
+
+function expectFieldErrors(err: InstanceType<typeof ApiError>, field: string): void {
+  expect(err.code).toBe('VALIDATION_ERROR');
+  const details = err.details as Record<string, string[]>;
+  expect(Object.keys(details)).toContain(field);
+  expect(Array.isArray(details[field])).toBe(true);
+  expect(details[field]?.length).toBeGreaterThan(0);
+  for (const msg of details[field] ?? []) expect(typeof msg).toBe('string');
+}
+
 // ---------------------------------------------------------------------------
 // GET /api/error-codes/providers
 // ---------------------------------------------------------------------------
@@ -229,6 +248,22 @@ describe('handleGetErrorCodeConfig / handleUpdateErrorCodeConfig', () => {
       'VALIDATION_ERROR'
     );
     expect(mockConfig.providers.file).toEqual({ host: 'db.internal' });
+  });
+
+  it('reports an invalid body with fieldErrors details and a field-naming message', async () => {
+    const err = await catchApiError(() => handleUpdateErrorCodeConfig({ temporary_prefix: 'abc' }));
+    expectFieldErrors(err, 'temporary_prefix');
+    expect(err.message.startsWith('Invalid request body: temporary_prefix:')).toBe(true);
+  });
+
+  it('reports invalid provider settings keyed by the failing setting, without echoing secrets', async () => {
+    const err = await catchApiError(() => handleUpdateErrorCodeConfig({
+      provider_id: 'file',
+      settings: { host: 123, api_key: 'sk-update-secret' },
+    }));
+    expectFieldErrors(err, 'host');
+    expect(err.message.startsWith('Invalid provider settings:')).toBe(true);
+    expect(err.message).not.toContain('sk-update-secret');
   });
 
   it('rejects provider_id naming a currently-uninstalled provider', async () => {
@@ -380,6 +415,22 @@ describe('handleTestErrorCodeProvider', () => {
     const result = await handleTestErrorCodeProvider({ provider_id: 'file', settings: { host: 'db.internal' } });
     expect(result.detail).not.toContain('super-secret');
     expect(result.detail).toContain('[REDACTED]');
+  });
+
+  it('reports an invalid body with fieldErrors details and a field-naming message', async () => {
+    const err = await catchApiError(() => handleTestErrorCodeProvider({ settings: {} }));
+    expectFieldErrors(err, 'provider_id');
+    expect(err.message.startsWith('Invalid request body: provider_id:')).toBe(true);
+  });
+
+  it('reports invalid provider settings keyed by the failing setting, without echoing secrets', async () => {
+    const err = await catchApiError(() => handleTestErrorCodeProvider({
+      provider_id: 'file',
+      settings: { host: 123, api_key: 'sk-test-secret' },
+    }));
+    expectFieldErrors(err, 'host');
+    expect(err.message.startsWith('Invalid provider settings:')).toBe(true);
+    expect(err.message).not.toContain('sk-test-secret');
   });
 
   it('rejects an unknown or uninstalled provider_id', async () => {

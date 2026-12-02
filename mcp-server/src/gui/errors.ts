@@ -20,10 +20,15 @@
  * `describeZodIssues()` to put a readable, value-free summary into
  * `message` instead.
  *
+ * Two helpers throw `VALIDATION_ERROR` so handlers need not repeat the
+ * construction: `validationError()` for a plain message, and
+ * `zodValidationError()` for a Zod failure (value-free message plus
+ * `fieldErrors` details).
+ *
  * STDIO discipline: this file never writes to process.stdout.
  */
 
-import type { ZodIssue } from 'zod';
+import { z, type ZodError, type ZodIssue } from 'zod';
 
 // ---------------------------------------------------------------------------
 // ApiError
@@ -45,11 +50,10 @@ export class ApiError extends Error {
 // describeZodIssues
 // ---------------------------------------------------------------------------
 
-/** Issue codes whose default Zod message quotes the received value verbatim. */
+/** Zod 4 issue codes that can carry a rejected input value; their message is replaced. */
 const VALUE_ECHOING_ISSUE_CODES: ReadonlySet<string> = new Set([
-  'invalid_enum_value',
-  'invalid_literal',
-  'invalid_union_discriminator',
+  'invalid_value',
+  'invalid_union',
 ]);
 
 /** Fixed, value-free replacement for a value-echoing issue's default message. */
@@ -80,10 +84,11 @@ function describeIssue(issue: ZodIssue, rootLabel: string): string {
  *
  * Only the first issue is described in full; when more issues are present,
  * an `"(and N more)"` suffix is appended so the caller knows there is more
- * to fix without the message growing unbounded. `invalid_enum_value`,
- * `invalid_literal`, and `invalid_union_discriminator` get a fixed,
- * value-free message instead of Zod's default, since Zod quotes the
- * received value for those codes — and a rejected field may hold a secret.
+ * to fix without the message growing unbounded. `invalid_value`
+ * (enum and literal mismatches) and `invalid_union` (including a
+ * discriminated-union mismatch) get a fixed, value-free message instead of
+ * Zod's default, so the guarantee holds regardless of Zod's wording — a
+ * rejected field may hold a secret.
  *
  * Returns `'Invalid request.'` when `issues` is empty (should not occur for
  * a genuine `safeParse` failure, but kept as a safe fallback).
@@ -102,4 +107,41 @@ export function describeZodIssues(
   const description = describeIssue(first, rootLabel);
 
   return extraCount > 0 ? `${description} (and ${extraCount} more)` : description;
+}
+
+// ---------------------------------------------------------------------------
+// Validation error helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Throws a `VALIDATION_ERROR` (HTTP 400) `ApiError`.
+ *
+ * `details` is server-side only and never reaches the wire (see this file's
+ * header). Pass a value-free `message`; use `zodValidationError()` for Zod
+ * failures.
+ */
+export function validationError(message: string, details?: unknown): never {
+  throw new ApiError('VALIDATION_ERROR', message, details);
+}
+
+/**
+ * Throws a `VALIDATION_ERROR` (HTTP 400) `ApiError` for a Zod `safeParse`
+ * failure. The message is `"<prefix>: <path>: <message>"`, built through
+ * `describeZodIssues()`, so it never echoes a received value.
+ *
+ * Contract: `details` is always `z.flattenError(error).fieldErrors` — a
+ * record of field name to string array — and is server-side only. A handler
+ * that passes another `details` shape (raw `issues`, or none) adopts this
+ * helper only as a deliberate contract change, not as a drop-in swap.
+ */
+export function zodValidationError(
+  prefix: string,
+  error: ZodError,
+  options?: DescribeZodIssuesOptions
+): never {
+  throw new ApiError(
+    'VALIDATION_ERROR',
+    `${prefix}: ${describeZodIssues(error.issues, options)}`,
+    z.flattenError(error).fieldErrors
+  );
 }

@@ -1,58 +1,92 @@
 /**
  * Schema Integrity Regression Test
  *
- * Verifies that every tool schema registered with the MCP server is an
- * outer `z.object()` (ZodObject) schema and that most of them produce
- * non-empty JSON Schema `properties`. This test fails if anyone re-adds
- * `.refine()`, `.transform()`, or `.superRefine()` to an outer `z.object()`
- * schema — those methods convert `ZodObject` to `ZodEffects`, causing the
- * MCP SDK to emit empty `properties: {}` in the `tools/list` response.
+ * Verifies what MCP clients actually receive: a real `McpServer` is connected
+ * to a `Client` over `InMemoryTransport`, and the `tools/list` response is
+ * inspected. Every tool except the `ZERO_PARAMETER_TOOLS` allowlist must
+ * advertise non-empty `inputSchema.properties`. Asserting the wire payload is
+ * independent of whichever JSON Schema converter the SDK uses internally.
+ *
+ * A second, structural check uses a mock server to capture the raw outer
+ * schemas and asserts each is a zod object (`_zod.def.type === 'object'`).
+ * An outer `.transform()` / `.pipe()` / `z.preprocess()` yields a `'pipe'`
+ * and blanks the advertised shape; an outer `.refine()` stays `'object'`
+ * (but is still barred for path exclusivity by the `project_path` rule in
+ * constraints-code-style.md).
  *
  * The tool set under test is derived from `registerAllTools()` /
- * `TOOL_MODULES` rather than a hand-maintained import+name list, so a new
- * tool module gains schema coverage automatically once it is added to the
- * registry.
+ * `TOOL_MODULES`, so a new tool module gains coverage automatically.
  *
- * See: constraints.md §63 — Do Not Use .refine() on Outer Tool Schemas
- * Bug report: docs/agents/bug-reports/2026-03-05-zod-refine-empty-schema.md
+ * See: the rule "Do Not Use `.transform()`, `.pipe()`, or Outer `z.preprocess()`
+ * on Outer Tool Schemas" in
+ * docs/agents/project-manifest/constraints-code-style.md
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { registerAllTools, type ToolModule } from '../../src/tools/registry.js';
 
-// ── Capture schemas via the registry's recording mechanism ────────────────
-const capturedSchemas = new Map<string, z.ZodTypeAny>();
+type AdvertisedTool = {
+  name: string;
+  inputSchema: { type: string; properties?: Record<string, any> };
+};
+
+// ── Real server + client: the payload clients actually receive ─────────────
+let client: Client;
+let advertisedTools: AdvertisedTool[] = [];
 let registeredToolNames: string[] = [];
+
+// ── Mock capture: raw outer schemas, for the structural assertion only ─────
+const capturedSchemas = new Map<string, z.ZodType>();
 
 const mockServer = {
   registerTool: (
     name: string,
-    config: { description: string; inputSchema: z.ZodTypeAny },
+    config: { description: string; inputSchema: z.ZodType },
     _handler: unknown
   ) => {
     capturedSchemas.set(name, config.inputSchema);
   },
 } as unknown as McpServer;
 
-beforeAll(() => {
-  registeredToolNames = registerAllTools(mockServer);
+beforeAll(async () => {
+  const server = new McpServer({ name: 'schema-integrity', version: '0.0.0' });
+  registeredToolNames = registerAllTools(server);
+  client = new Client({ name: 'schema-integrity-client', version: '0.0.0' });
+  const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+  advertisedTools = (await client.listTools()).tools as AdvertisedTool[];
+
+  registerAllTools(mockServer);
+});
+
+afterAll(async () => {
+  await client?.close();
 });
 
 // ── Tools with a legitimately empty parameter schema ───────────────────────
 //
-// z.object({}) is a valid ZodObject whose JSON Schema has no `properties`
-// entries — this is correct for a tool that takes no arguments, not a sign
-// of an accidental .refine()/.transform() wrapper. Each entry here must be
-// justified by a genuinely zero-parameter tool.
+// z.object({}) is a valid object schema whose JSON Schema has no `properties`
+// entries — correct for a tool that takes no arguments, not a sign of an
+// accidental outer .transform()/.pipe(). Each entry here must be justified by
+// a genuinely zero-parameter tool.
 const ZERO_PARAMETER_TOOLS: ReadonlySet<string> = new Set(['ledger_ping']);
+
+function defType(schema: z.ZodType): string {
+  return (schema as unknown as { _zod: { def: { type: string } } })._zod.def.type;
+}
 
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 describe('Schema Integrity — tool set derived from the registry', () => {
   it('registers at least one tool', () => {
     expect(registeredToolNames.length).toBeGreaterThan(0);
+  });
+
+  it('tools/list advertises exactly the names registerAllTools returned', () => {
+    expect(advertisedTools.map((t) => t.name).sort()).toEqual([...registeredToolNames].sort());
   });
 
   it('captures a schema for every tool name registerAllTools returned', () => {
@@ -71,76 +105,73 @@ describe('Schema Integrity — tool set derived from the registry', () => {
   });
 });
 
-describe('Schema Integrity — all tool schemas are outer ZodObject schemas', () => {
-  it('every registered tool schema is a ZodObject, not ZodEffects', () => {
-    for (const toolName of registeredToolNames) {
-      const schema = capturedSchemas.get(toolName);
-      expect(schema, `No schema captured for ${toolName}`).toBeDefined();
-      expect(
-        schema instanceof z.ZodObject,
-        `${toolName}: outer schema is not a ZodObject (likely wrapped in .refine()/.transform()/.superRefine())`
-      ).toBe(true);
-    }
-  });
-
-  it('every registered tool except ZERO_PARAMETER_TOOLS has non-empty JSON Schema properties', () => {
-    for (const toolName of registeredToolNames) {
-      if (ZERO_PARAMETER_TOOLS.has(toolName)) {
+describe('Schema Integrity — advertised tools/list schemas', () => {
+  it('every tool except ZERO_PARAMETER_TOOLS has non-empty inputSchema.properties', () => {
+    for (const tool of advertisedTools) {
+      if (ZERO_PARAMETER_TOOLS.has(tool.name)) {
         continue;
       }
-
-      const schema = capturedSchemas.get(toolName)!;
-      const jsonSchema = zodToJsonSchema(schema) as { properties?: Record<string, unknown> };
-
       expect(
-        jsonSchema.properties,
-        `${toolName}: JSON Schema missing 'properties' key — schema may be ZodEffects`
+        tool.inputSchema.properties,
+        `${tool.name}: inputSchema missing 'properties' — outer schema may be a pipe`
       ).toBeDefined();
       expect(
-        Object.keys(jsonSchema.properties!).length,
-        `${toolName}: 'properties' is empty — schema is ZodEffects (check for outer .refine())`
+        Object.keys(tool.inputSchema.properties!).length,
+        `${tool.name}: 'properties' is empty (check for an outer .transform()/.pipe()/z.preprocess())`
       ).toBeGreaterThan(0);
     }
   });
 
-  it('ZERO_PARAMETER_TOOLS entries are still ZodObject, just with empty properties', () => {
+  it('ZERO_PARAMETER_TOOLS entries are advertised with empty properties', () => {
     for (const toolName of ZERO_PARAMETER_TOOLS) {
-      const schema = capturedSchemas.get(toolName);
-      expect(schema, `No schema captured for ${toolName}`).toBeDefined();
-      expect(schema instanceof z.ZodObject).toBe(true);
-
-      const jsonSchema = zodToJsonSchema(schema!) as { properties?: Record<string, unknown> };
-      expect(Object.keys(jsonSchema.properties ?? {}).length).toBe(0);
+      const tool = advertisedTools.find((t) => t.name === toolName);
+      expect(tool, `${toolName} not advertised`).toBeDefined();
+      expect(Object.keys(tool!.inputSchema.properties ?? {}).length).toBe(0);
     }
   });
 });
 
-describe('Schema Integrity — synthetic .refine() detection', () => {
-  it('flags a .refine()-wrapped schema as non-ZodObject', () => {
-    // The instanceof check is the structural assertion the regression
-    // actually depends on — zod-to-json-schema's own emptiness behavior for
-    // ZodEffects has varied across versions, so this test pins the
-    // structural signal (ZodObject vs. ZodEffects) rather than a
-    // version-dependent JSON Schema shape.
-    const refined = z.object({ foo: z.string() }).refine(() => true);
-    expect(refined instanceof z.ZodObject).toBe(false);
+describe('Schema Integrity — all captured outer schemas are object schemas', () => {
+  it("every registered tool's outer schema has def.type 'object'", () => {
+    for (const toolName of registeredToolNames) {
+      const schema = capturedSchemas.get(toolName);
+      expect(schema, `No schema captured for ${toolName}`).toBeDefined();
+      expect(
+        defType(schema!),
+        `${toolName}: outer schema is not an object (likely wrapped in .transform()/.pipe()/z.preprocess())`
+      ).toBe('object');
+    }
+  });
+});
+
+describe('Schema Integrity — synthetic outer-wrapper detection', () => {
+  it("flags an outer .transform() schema as 'pipe'", () => {
+    const transformed = z.object({ foo: z.string() }).transform((v) => v);
+    expect(defType(transformed)).toBe('pipe');
   });
 
-  it('a synthetic module registering a .refine()-wrapped schema is caught by the ZodObject assertion', () => {
-    const capturedSynthetic = new Map<string, z.ZodTypeAny>();
+  it("documents that an outer .refine() stays 'object' in zod 4", () => {
+    // Still prohibited by convention (project_path/cwd_path rule), but it no
+    // longer blanks the advertised schema, so the structural check passes it.
+    const refined = z.object({ foo: z.string() }).refine(() => true);
+    expect(defType(refined)).toBe('object');
+  });
+
+  it('a synthetic module registering an outer .transform() schema is caught by the object assertion', () => {
+    const capturedSynthetic = new Map<string, z.ZodType>();
     const syntheticMockServer = {
-      registerTool: (name: string, config: { inputSchema: z.ZodTypeAny }) => {
+      registerTool: (name: string, config: { inputSchema: z.ZodType }) => {
         capturedSynthetic.set(name, config.inputSchema);
       },
     } as unknown as McpServer;
 
     const syntheticModules: ToolModule[] = [
       {
-        id: 'synthetic-refine-module',
+        id: 'synthetic-transform-module',
         register: (s) => {
           (s as unknown as { registerTool: (...a: unknown[]) => unknown }).registerTool(
-            'ledger_synthetic_refined',
-            { description: 'synthetic', inputSchema: z.object({ foo: z.string() }).refine(() => true) },
+            'ledger_synthetic_transformed',
+            { description: 'synthetic', inputSchema: z.object({ foo: z.string() }).transform((v) => v) },
             () => undefined
           );
         },
@@ -149,8 +180,8 @@ describe('Schema Integrity — synthetic .refine() detection', () => {
 
     registerAllTools(syntheticMockServer, syntheticModules);
 
-    const schema = capturedSynthetic.get('ledger_synthetic_refined');
-    expect(schema instanceof z.ZodObject).toBe(false);
+    const schema = capturedSynthetic.get('ledger_synthetic_transformed');
+    expect(defType(schema!)).not.toBe('object');
   });
 });
 
@@ -166,9 +197,9 @@ describe('Schema Integrity — synthetic .refine() detection', () => {
 type JsonSchemaObject = { properties?: Record<string, any> };
 
 function propertiesOf(toolName: string): Record<string, any> {
-  const schema = capturedSchemas.get(toolName);
-  expect(schema, `No schema captured for ${toolName}`).toBeDefined();
-  const jsonSchema = zodToJsonSchema(schema!) as JsonSchemaObject;
+  const tool = advertisedTools.find((t) => t.name === toolName);
+  expect(tool, `${toolName} not advertised`).toBeDefined();
+  const jsonSchema = tool!.inputSchema as JsonSchemaObject;
   expect(jsonSchema.properties, `${toolName}: missing properties`).toBeDefined();
   return jsonSchema.properties!;
 }

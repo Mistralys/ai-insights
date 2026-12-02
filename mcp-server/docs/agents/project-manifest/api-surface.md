@@ -2665,14 +2665,14 @@ export type StoreEntry = z.infer<typeof StoreEntrySchema>;
  * - stores must not contain duplicate id values
  * - default_store must reference an id that exists in stores
  */
-export const StoresConfigSchema: z.ZodEffects<z.ZodObject<{
+export const StoresConfigSchema: z.ZodObject<{
   stores: z.ZodArray<typeof StoreEntrySchema>;   // min(1)
   default_store: z.ZodString;
-}>>;
+}>; // two .refine() checks; stays a ZodObject in zod 4
 export type StoresConfig = z.infer<typeof StoresConfigSchema>;
 ```
 
-**`SLUG_REGEX` source:** `store-config.ts`, `repository-registry.ts`, and `gui/api-repos.ts` all import `SLUG_REGEX` from `schema/common.ts` — the canonical zero-import home for this cross-domain constant (WP-001, rework-1).
+**`SLUG_REGEX` source:** `store-config.ts`, `repository-registry.ts`, and `gui/api-repos.ts` all import `SLUG_REGEX` from `schema/common.ts` — the canonical home for this cross-domain constant (imports only zod) (WP-001, rework-1).
 
 ---
 
@@ -3153,7 +3153,7 @@ A Zod-backed runtime check of a candidate provider object — used uniformly for
 ### `settings-schema.ts`
 
 ```typescript
-function buildSettingsSchema(fields: readonly SettingField[]): z.ZodObject<Record<string, z.ZodTypeAny>>;
+function buildSettingsSchema(fields: readonly SettingField[]): z.ZodObject<Record<string, z.ZodType>>;
 
 function toPublicSettings(
   fields: readonly SettingField[],
@@ -3660,6 +3660,19 @@ Zero-import module containing constants that are reused across multiple schema d
 export const SLUG_REGEX: RegExp; // /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
 ```
 
+```typescript
+// Field-level coercing helper: converts non-empty strings via Number() before validating `inner`.
+// Sibling helpers (confidenceInput, positiveIntInput, nonNegativeIntInput, numberInput) build on it.
+export function numericInput<T extends z.ZodType>(inner: T): z.ZodPipe<z.ZodTransform<unknown, unknown>, T>;
+```
+
+```typescript
+// Shared UUID validator (z.guid()): accepts any 8-4-4-4-12 hex string, as zod 3 did; not RFC-strict.
+// Valid for storage and tool/HTTP input schemas; chain .optional() / .nullable() / .describe().
+// Sits beside the numericInput() family of field-level helpers.
+export function uuidField(): z.ZodGUID;
+```
+
 **Importers of `SLUG_REGEX` (canonical — from `schema/common.ts`):**
 - `src/schema/knowledge.ts` — re-exports `SLUG_REGEX` with `@deprecated` tag to preserve backward compatibility for existing consumers
 - `src/schema/store-config.ts` — validates `StoreEntry.id`
@@ -3753,7 +3766,7 @@ type TaskColorId = (typeof TASK_COLOR_IDS)[number];
 const TaskColorInput: z.ZodEnum<[...TaskColorId[], '']>;
 
 // Strict filter input: 1–17 entries (palette ids or 'none'), deduplicated; entries combine as OR.
-const TaskColorFilterInput: z.ZodEffects<z.ZodArray<z.ZodEnum<[...TaskColorId[], 'none']>>>;
+const TaskColorFilterInput: z.ZodPipe<...>;
 
 // Colour key used for filtering: the id when it is in the palette, otherwise 'none'
 // (covers '', a missing field and ids no longer in the palette).
@@ -3762,11 +3775,11 @@ function colorKey(task: { color?: string | null }): TaskColorId | 'none';
 // Tags
 const TAG_PATTERN: RegExp; // /^[a-z0-9][a-z0-9-]{0,31}$/
 function normaliseTag(raw: string): string | null; // lowercase, whitespace runs -> '-', commas removed; null when invalid
-const TaskTagsInput: z.ZodEffects<...>; // normalises each tag, max 20, deduplicated
+const TaskTagsInput: z.ZodPipe<...>; // normalises each tag, max 20, deduplicated
 
 // Text and reference
 const TASK_TEXT_MAX_LENGTH = 20_000;
-const TaskTextInput: z.ZodEffects<...>; // trailing whitespace trimmed; rejects empty, empty first line, > 20 000 chars
+const TaskTextInput: z.ZodPipe<...>; // trailing whitespace trimmed; rejects empty, empty first line, > 20 000 chars
 const TaskReferenceInput: z.ZodNullable<z.ZodString>; // string up to 64 chars, or null; normalised by ticket-reference.ts
 
 // Storage schemas (permissive: `color` accepts any string up to 32 chars on read)
@@ -4361,8 +4374,8 @@ function formatCandidateList(
 // Zod refinement predicate: returns false if BOTH project_path and cwd_path are present.
 // ⚠️ No longer used by any production tool file. Mutual exclusivity is now enforced at runtime
 // by resolveProjectPath() — see constraint §57. Retained for backward compatibility and test
-// coverage only. Do NOT use with .refine() on an outer z.object() schema — doing so converts
-// ZodObject → ZodEffects, causing the MCP SDK to emit empty JSON Schema for the tool.
+// coverage only. Do NOT use with .refine() on an outer z.object() schema — barred by convention
+// for outer tool schemas (an outer .transform() yields a pipe and the MCP SDK would emit empty JSON Schema).
 // Exported from src/utils/path-validator.ts.
 const mutuallyExclusivePaths: (args: { project_path?: string | null; cwd_path?: string | null }) => boolean;
 
@@ -5831,15 +5844,30 @@ export class ApiError extends Error {
 // Summarizes a Zod safeParse() failure's issues array into a single, human-readable string for an
 // ApiError's message — never `details` (see above). Describes only the first issue, plus an
 // "(and N more)" suffix when more are present; path segments are joined with '.', an empty path
-// (the request body itself) renders as options.rootLabel ?? 'body'. `invalid_enum_value`,
-// `invalid_literal`, and `invalid_union_discriminator` get a fixed, value-free message instead of
-// Zod's default (which quotes the received value) — a rejected field may hold a secret. Wired into
-// all seven GUI validation call sites (gui/api-error-codes.ts x4, gui/api.ts x3) so a rejected
+// (the request body itself) renders as options.rootLabel ?? 'body'. `invalid_value`
+// and `invalid_union` get a fixed, value-free message instead of
+// Zod's default — a rejected field may hold a secret. Used directly by gui/api.ts and, through
+// zodValidationError(), by gui/api-error-codes.ts and gui/api-repos.ts, so a rejected
 // request's message names the failing field without ever echoing what was received.
 export function describeZodIssues(
   issues: readonly ZodIssue[],
   options?: { rootLabel?: string }  // rootLabel defaults to 'body'
 ): string;
+
+// Throws ApiError('VALIDATION_ERROR', message, details); `details` is server-side only. Shared by
+// every gui/api-*.ts handler (formerly a private copy per file).
+export function validationError(message: string, details?: unknown): never;
+
+// Throws ApiError('VALIDATION_ERROR') for a Zod safeParse() failure. Message:
+// `${prefix}: ${describeZodIssues(error.issues, options)}` (value-free). Contract: `details` is
+// always z.flattenError(error).fieldErrors (field name -> string[]). A handler passing another
+// `details` shape (raw issues, or none) adopts it only as a deliberate contract change.
+// Used by gui/api-error-codes.ts and gui/api-repos.ts.
+export function zodValidationError(
+  prefix: string,
+  error: ZodError,
+  options?: { rootLabel?: string }
+): never;
 
 // Enriched project summary — extends ProjectMeta with WP counters, resolved project name, and repository name.
 // Returned inside ProjectListEnvelope.projects. Fields default to 0 / null on per-project read failure so one

@@ -23,7 +23,7 @@
 
 | Package | Version | Scope | Purpose |
 |---------|---------|-------|---------|
-| `vitest` | ^4.0.18 | workspace-root `devDependencies` | Test runner for the workspace-root suite in `scripts/tests/` (`npm test` at the workspace root). Not a dependency of `personas/package.json` |
+| `vitest` | ^4.1.12 | workspace-root `devDependencies` | Test runner for the workspace-root suite in `scripts/tests/` (`npm test` at the workspace root). Not a dependency of `personas/package.json` |
 
 ### Testing
 
