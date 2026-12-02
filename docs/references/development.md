@@ -68,7 +68,7 @@ The command forwards its arguments to the Playwright CLI, but first applies thes
 
 - The Playwright CLI (`@playwright/cli`) is installed in `tools/browser/`, so it is independent of any global Playwright or `playwright-cli` install. Bump its version in `tools/browser/package.json`.
 - `ai-insights-browser` is a second `bin` entry of the root `package.json` (`scripts/ai-insights-browser.js`), registered by the same `npm link` as `ai-insights`. If you linked the CLI before this command existed, run `ai-insights link-cli` (or the setup `browser` component) once more.
-- The Playwright CLI requires Node.js >= 20.
+- The workspace minimum (Node.js >= 26, see `.nvmrc`) also covers the Playwright CLI.
 - The health checks `browser-tool-installed`, `browser-deps-fresh`, `browser-binaries-installed` and `browser-shim-on-path` report the state in `doctor` and the menu; each names its fix.
 
 ## CI — Automated Quality Gate
@@ -77,14 +77,14 @@ A GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push and pu
 
 | Job | What it checks |
 |-----|---------------|
-| `mcp-server-tests` | MCP server Vitest suite (Node.js 20) |
-| `root-scripts-tests` | Root scripts Vitest suite (Node.js 20) |
+| `mcp-server-tests` | MCP server Vitest suite (Node.js from .nvmrc) |
+| `root-scripts-tests` | Root scripts Vitest suite (Node.js from .nvmrc) |
 | `orchestrator-tests` | Orchestrator pytest suite (Python 3.11) |
 | `ruff` | Orchestrator source and test linting (`ruff check src/ tests/`) |
 | `manifest-validation` | `shared/workflow-manifest.json` schema + semantic checks |
 | `persona-build-check` | Detects stale generated persona output (`build-personas.js --check`) |
 
-Each job fails independently. npm and pip dependencies are cached to reduce cold-start times. All GitHub Actions refs are pinned to SHA digests (with inline version-tag comments) for supply-chain hardening. No deployment, artifact publishing, or release steps are included.
+Each job fails independently. Every Node.js job reads its version from the root `.nvmrc` (`node-version-file`), so Node 26 is the single minimum. npm and pip dependencies are cached to reduce cold-start times. All GitHub Actions refs are pinned to SHA digests (with inline version-tag comments) for supply-chain hardening. No deployment, artifact publishing, or release steps are included.
 
 ## Shared Manifest
 

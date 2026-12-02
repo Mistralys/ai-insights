@@ -23,6 +23,7 @@
 import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { z } from 'zod';
+import { uuidField } from '../schema/common.js';
 import { WORKSPACE_ROOT } from '../utils/ledger-root.js';
 import { atomicWriteJson } from '../storage/atomic-writer.js';
 import { ApiError } from './errors.js';
@@ -33,7 +34,7 @@ import { hasErrorCode } from '../utils/node-errors.js';
 // ---------------------------------------------------------------------------
 
 export const ModelEntrySchema = z.object({
-  id: z.string().uuid(),
+  id: uuidField(),
   name: z.string().min(1),
   slug: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9 .()\-]*$/),
   cc_model: z.string().min(1).default('inherit'),
@@ -45,8 +46,8 @@ export const ModelRegistrySchema = z.array(ModelEntrySchema);
 export type ModelRegistry = z.infer<typeof ModelRegistrySchema>;
 
 export const ModelAssignmentsSchema = z.object({
-  default_model_uuid: z.string().uuid().optional(),
-  persona_models: z.record(z.string(), z.string().uuid()),
+  default_model_uuid: uuidField().optional(),
+  persona_models: z.record(z.string(), uuidField()),
 });
 
 export type ModelAssignments = z.infer<typeof ModelAssignmentsSchema>;

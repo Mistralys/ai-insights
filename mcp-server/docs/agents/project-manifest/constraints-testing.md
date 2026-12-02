@@ -10,7 +10,7 @@
 > [Storage & Knowledge](constraints-storage.md) ·
 > [GUI](../../../gui/docs/agents/project-manifest/constraints.md)
 
-> **CI gate:** The MCP server Vitest test suite (`npm test` in `mcp-server/`) is enforced on every push and pull request to `main` via `.github/workflows/ci.yml` (`mcp-server-tests` job, Node.js 20). All tests must pass before a PR can be merged.
+> **CI gate:** The MCP server Vitest test suite (`npm test` in `mcp-server/`) is enforced on every push and pull request to `main` via `.github/workflows/ci.yml` (`mcp-server-tests` job, Node.js from `.nvmrc`). All tests must pass before a PR can be merged.
 
 ## Contents
 
@@ -64,6 +64,12 @@ afterEach(async () => {
 **Rationale:** `vi.mock` creates module-level side-effects that can leak across test files, especially with ES module hoisting. Using real implementations with `resetRegistry()` cleanup eliminates mock side-effects, provides genuine end-to-end coverage, and is consistent with the approach in `tests/utils/agent-registry.test.ts`.
 
 **Reserve `vi.mock` for:** Code paths that touch the network, spawn child processes, or produce uncontrollable side-effects that cannot be isolated with a temp directory.
+
+**Vitest 5 rules:** `clearMocks` now defaults to `true`, so mock call history is cleared before every test; set up mock return values per test (in `beforeEach` or the test body), never once at file level, and do not set `clearMocks: false` globally. `vi.mock`, `vi.unmock` and `vi.hoisted` must be called at the top level of the test file; nested calls are no longer hoisted. The jsdom `localStorage` global is getter-only, so replace it with `Object.defineProperty(globalThis, 'localStorage', { value, configurable: true, writable: true })` instead of assigning.
+
+**Coverage scope:** `npm run test:coverage` reports only production code. `coverage.include` in `vitest.config.ts` is the explicit list `['src/**', 'gui/**']` (the `gui/` server modules are exercised by the suite), with `gui/public/**` excluded because the browser scripts run in the page and would only show as 0%. No coverage thresholds are configured. A new non-production directory needs no config change; a new production directory outside `src/` and `gui/` must be added to `coverage.include`.
+
+**Node 26 web-storage warning:** `test.execArgv: ['--no-experimental-webstorage']` in `vitest.config.ts` keeps the Node 26 `localStorage` `ExperimentalWarning` out of the worker output, for every launcher (npm, `npx vitest`, IDE runners). The warning did not appear in the suite at the time this was added, so the flag is a guard. Should `execArgv` stop working with a future Vitest pool, remove the key and run with `NODE_OPTIONS=--no-experimental-webstorage` instead.
 
 ---
 
@@ -171,27 +177,29 @@ const wp = makeWpDetail({ work_package_id: 'WP-001', status: 'READY' });
 
 ---
 
-### Mock `McpServer` Intercept Pattern for Tool Metadata Tests
+### Tool Metadata Tests: Mock Capture vs. `InMemoryTransport` + `Client`
 
-**Rule:** When writing tests that need to inspect tool metadata (input schema shape, parameter constraints, tool descriptions) without spinning up a real MCP server, use the mock `McpServer` intercept pattern: create a plain object with a `registerTool` method that captures schemas into a `Map`, cast it `as unknown as McpServer`, and call `registerAllTools()` (`src/tools/registry.ts`) with it in `beforeAll` — not each tool module's `register()` individually.
+**Rule:** Choose the technique by what the test must observe.
 
-**Rationale:** This pattern exercises the exact production registration path — same `registerTool` calls, same `inputSchema` references — without a network socket or real server lifecycle. It is safe with `beforeAll` because registration is synchronous. Deriving the module list from the registry, rather than importing each tool module by hand, means a new module added to `TOOL_MODULES` is covered automatically.
+- **Mock `McpServer` capture** — inspect the *schema objects* handed to `registerTool` (e.g. `_zod.def.type`, field definitions). Create a plain object with a `registerTool` method that stores `inputSchema` in a `Map`, cast it `as unknown as McpServer`, and call `registerAllTools()` (`src/tools/registry.ts`) with it in `beforeAll` — not each tool module's `register()` individually.
+- **Real `McpServer` + `InMemoryTransport` + `Client`** — assert the *advertised* schemas, i.e. what clients receive from `tools/list`. Build `new McpServer(...)`, call `registerAllTools(server)`, connect it to a `Client` through `InMemoryTransport.createLinkedPair()`, and read `client.listTools()`. This is independent of whichever JSON Schema converter the SDK uses internally, so do not convert schemas yourself in tests.
 
-**Correct pattern:**
+**Rationale:** Both exercise the exact production registration path without a network socket. Deriving the module list from the registry means a new module added to `TOOL_MODULES` is covered automatically.
+
+**Correct pattern (mock capture):**
 
 ```typescript
 import { beforeAll, describe, it, expect } from 'vitest';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import type { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAllTools } from '../../src/tools/registry.js';
 
-const capturedSchemas = new Map<string, z.ZodTypeAny>();
+const capturedSchemas = new Map<string, z.ZodType>();
 
 const mockServer = {
   registerTool: (
     name: string,
-    config: { description: string; inputSchema: z.ZodTypeAny },
+    config: { description: string; inputSchema: z.ZodType },
     _handler: unknown
   ) => {
     capturedSchemas.set(name, config.inputSchema);
@@ -203,19 +211,18 @@ beforeAll(() => {
 });
 
 describe('pipeline schemas', () => {
-  it('ledger_start_pipeline has non-empty properties', () => {
+  it('ledger_start_pipeline outer schema is an object schema', () => {
     const schema = capturedSchemas.get('ledger_start_pipeline')!;
-    const json = zodToJsonSchema(schema) as { properties?: object };
-    expect(Object.keys(json.properties ?? {})).not.toHaveLength(0);
+    expect((schema as any)._zod.def.type).toBe('object');
   });
 });
 ```
 
 **Zero-parameter allowlist:** A tool that legitimately takes no parameters (e.g. `ledger_ping`) is exempt from the "non-empty properties" assertion via a named `ZERO_PARAMETER_TOOLS: ReadonlySet<string>` allowlist, checked per tool name before asserting. Add a tool to this set only when it genuinely has no parameters — it is a deliberate exception list, not a place to silence a failing assertion.
 
-**When to use:** Any test that needs to verify tool schema shape, description content, or parameter constraints without full server lifecycle overhead. See `tests/tools/schema-integrity.test.ts` for the canonical usage.
+**When to use:** Any test that needs to verify tool schema shape, description content, or parameter constraints without full server lifecycle overhead. See `tests/tools/schema-integrity.test.ts` for the canonical usage of both techniques.
 
-**Note on `zod-to-json-schema`:** This package is currently a transitive dependency (via `@modelcontextprotocol/sdk`) and is not declared as an explicit `devDependency` in `mcp-server/package.json`. Tests relying on it work today, but if the SDK drops the transitive dep in a future update, imports will fail without a clear error. Prefer adding it explicitly when introducing new test files that import it directly.
+**Do not** import `zod-to-json-schema` in tests: the SDK converts zod 4 schemas with zod's own `toJSONSchema`, so a separate converter would test something clients never see.
 
 ---
 

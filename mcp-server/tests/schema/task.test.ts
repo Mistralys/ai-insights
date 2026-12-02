@@ -24,8 +24,13 @@ describe('colour inputs', () => {
     for (const bad of [null, '#ef4444', 'Red', 'mauve']) {
       const r = TaskColorInput.safeParse(bad);
       expect(r.success).toBe(false);
-      if (!r.success) expect(r.error.issues[0].message).toContain('red, orange');
+      if (!r.success) expect(r.error.issues[0]?.message).toContain('red, orange');
     }
+  });
+  it('TaskColorFilterInput rejects an invalid entry with the filter message', () => {
+    const r = TaskColorFilterInput.safeParse(['mauve']);
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues[0]?.message).toContain('Color filter values must be one of: red, orange');
   });
   it('TaskColorFilterInput accepts ids and none, rejects others, dedupes', () => {
     expect(TaskColorFilterInput.parse(['red', 'none', 'red'])).toEqual(['red', 'none']);

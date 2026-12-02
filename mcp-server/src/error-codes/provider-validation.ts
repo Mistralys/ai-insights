@@ -78,14 +78,13 @@ const SettingFieldSchema = z
     }),
   ])
   // `min <= max` is a cross-field rule within the 'integer' variant. It
-  // cannot live inside that variant's own schema: a per-branch `.refine()`
-  // turns the branch into a `ZodEffects`, which `z.discriminatedUnion`
-  // rejects (every member must stay a plain `ZodObject`). Checking it here,
-  // after the union, keeps every branch a plain object.
+  // cannot live inside that variant's own schema: keeping every union
+  // member a plain object schema keeps the discriminator lookup simple, so
+  // the rule is checked here, after the union, instead of per branch.
   .superRefine((field, ctx) => {
     if (field.type === 'integer' && field.min !== undefined && field.max !== undefined && field.min > field.max) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'min must not be greater than max',
         path: ['min'],
       });
@@ -100,7 +99,7 @@ const SettingsArraySchema = z
       const firstIndex = seen.get(field.key);
       if (firstIndex !== undefined) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `duplicate settings key '${field.key}' (also at index ${firstIndex})`,
           path: [index, 'key'],
         });

@@ -15,7 +15,7 @@ There are two paths depending on how much setup you want:
 | Path | Best For | Requirements |
 |------|----------|--------------|
 | **Quick** | Get a persona into your IDE fast | Any AI assistant, no installation |
-| **AI Insights** | Best results, structured workflow | Node.js ≥ 18, VS Code or Claude Code |
+| **AI Insights** | Best results, structured workflow | Node.js ≥ 26, VS Code or Claude Code |
 
 ---
 
@@ -64,7 +64,7 @@ This path uses the **Persona Curator** agent, a purpose-built persona that creat
 ### Prerequisites
 
 - **VS Code** or **Claude Code**
-- **Node.js** >= 18
+- **Node.js** >= 26
 
 ### Step 1: Clone and Set Up
 

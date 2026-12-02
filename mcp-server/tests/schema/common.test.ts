@@ -1,10 +1,13 @@
+import { randomUUID } from 'crypto';
 import { describe, it, expect } from 'vitest';
+import { z } from 'zod';
 import {
   SLUG_REGEX,
   confidenceInput,
   numberInput,
   nonNegativeIntInput,
   positiveIntInput,
+  uuidField,
 } from '../../src/schema/common.js';
 import { SLUG_REGEX as SLUG_REGEX_FROM_KNOWLEDGE } from '../../src/schema/knowledge.js';
 
@@ -112,5 +115,49 @@ describe('schema/common — numberInput()', () => {
     for (const input of [null, true, false]) {
       expect(() => schema.parse(input), `expected ${JSON.stringify(input)} to be rejected`).toThrow();
     }
+  });
+});
+
+describe('schema/common — uuidField()', () => {
+  const schema = uuidField();
+
+  it.each([
+    ['crypto.randomUUID() output', randomUUID()],
+    ['non-RFC all-zero fixture', '00000000-0000-0000-0000-000000000001'],
+    ['upper-case hex', 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE'],
+  ])('accepts %s', (_label, value) => {
+    expect(schema.safeParse(value).success).toBe(true);
+  });
+
+  it.each([
+    ['a missing hyphen', '00000000000000000000-000000000001'],
+    ['wrong group lengths', '0000000-00000-0000-0000-000000000001'],
+    ['non-hex characters', 'zzzzzzzz-0000-0000-0000-000000000001'],
+    ['an empty string', ''],
+    ['null', null],
+  ])('rejects %s', (_label, value) => {
+    expect(schema.safeParse(value).success).toBe(false);
+  });
+
+  it('supports chained optional()', () => {
+    expect(uuidField().optional().safeParse(undefined).success).toBe(true);
+  });
+
+  it('supports chained nullable()', () => {
+    const nullable = uuidField().nullable();
+    expect(nullable.safeParse(null).success).toBe(true);
+    expect(nullable.safeParse(randomUUID()).success).toBe(true);
+    expect(nullable.safeParse('bad').success).toBe(false);
+  });
+
+  it('works as the value type of z.record()', () => {
+    const record = z.record(z.string(), uuidField());
+    expect(record.safeParse({ a: randomUUID(), b: randomUUID() }).success).toBe(true);
+
+    const bad = record.safeParse({ a: randomUUID(), b: 'bad' });
+    expect(bad.success).toBe(false);
+    if (bad.success) return;
+    expect(bad.error.issues[0]?.code).toBe('invalid_format');
+    expect(bad.error.issues[0]?.path).toEqual(['b']);
   });
 });

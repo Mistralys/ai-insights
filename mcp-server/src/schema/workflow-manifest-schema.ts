@@ -52,8 +52,8 @@ const RoleSchema = z.object({
 const PipelinesSchema = z.object({
   canonical_order: z.array(z.string()).nonempty(),
   default_stages: z.array(z.string()).nonempty(),
-  prerequisites: z.record(z.string().nullable()),
-  fail_routing: z.record(z.string()),
+  prerequisites: z.record(z.string(), z.string().nullable()),
+  fail_routing: z.record(z.string(), z.string()),
 });
 
 const StatusesSchema = z.object({

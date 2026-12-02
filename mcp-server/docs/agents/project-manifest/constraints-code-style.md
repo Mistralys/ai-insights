@@ -19,7 +19,7 @@
 - [Pre-mutation State Capture in Lock Callbacks](#pre-mutation-state-capture-in-lock-callbacks)
 - [`assigned_to` Requires a Canonical AgentRole](#assigned_to-requires-a-canonical-agentrole-project_commentsagent-does-not)
 - [`project_path` Takes Precedence Over `cwd_path`](#project_path-takes-precedence-over-cwd_path)
-- [No `.refine()` on Outer Tool Schemas](#do-not-use-refine-transform-or-superrefine-on-outer-tool-schemas)
+- [No `.transform()` / `.pipe()` on Outer Tool Schemas](#do-not-use-transform-pipe-or-outer-zpreprocess-on-outer-tool-schemas)
 - [Numeric Tool Inputs Use the Shared Coercing Helpers](#numeric-tool-inputs-use-the-shared-coercing-helpers)
 - [MCP SDK Injects `RequestHandlerExtra`](#mcp-sdk-injects-requesthandlerextra--handler-registration-must-use-wrapper-functions)
 - [Zod `.describe()` for Pipeline Types](#zod-describe-annotations-for-pipeline-type-must-use-describepipelinetypes)
@@ -218,16 +218,16 @@ await addProjectComment({ ..., agent: "Developer Agent" });
 
 ---
 
-### Do Not Use `.refine()`, `.transform()`, or `.superRefine()` on Outer Tool Schemas
+### Do Not Use `.transform()`, `.pipe()`, or Outer `z.preprocess()` on Outer Tool Schemas
 
-**Rule:** Never chain `.refine()`, `.transform()`, or `.superRefine()` on the outer `z.object({...})` schema passed as `inputSchema` to `server.registerTool()`. These methods convert a `ZodObject` into a `ZodEffects` wrapper, which the MCP SDK's JSON Schema converter cannot introspect — it emits `{ properties: {}, required: [] }` instead of the actual field list.
+**Rule:** Never chain `.transform()` or `.pipe()` on the outer `z.object({...})` schema passed as `inputSchema` to `server.registerTool()`, and never wrap it in an outer `z.preprocess()`. In zod 4 each of these turns the schema into a `pipe` with no object shape (`_zod.def.type === 'pipe'`, no `def.shape`), so the MCP SDK cannot introspect it and `tools/list` advertises `{ properties: {}, required: [] }` instead of the field list. Outer `.refine()` / `.superRefine()` keep the schema an object in zod 4 and no longer blank the advertised shape, but outer `.refine()` stays prohibited for path exclusivity by the [`project_path` rule](#project_path-takes-precedence-over-cwd_path) above, so cross-field validation lives in one place (the handler).
 
-**Reason:** The MCP `tools/list` response uses the JSON Schema to populate the tool definition shown to AI clients. An empty `properties` object means the client cannot see any parameters, so agents cannot pass arguments to the tool. This bug silently affects all callers, including VS Code Copilot agent mode.
+**Reason:** The MCP `tools/list` response populates the tool definition shown to AI clients. An empty `properties` object means the client cannot see any parameters, so agents cannot pass arguments to the tool.
 
 **Correct pattern:** Move cross-field validation inside the handler function (or a helper it calls, such as `resolveProjectPath()`):
 
 ```typescript
-// ✅ CORRECT — plain ZodObject; SDK emits correct properties
+// ✅ CORRECT — plain object schema; SDK advertises the real properties
 const MyToolSchema = z.object({
   project_path: z.string().optional(),
   cwd_path: z.string().optional(),
@@ -243,17 +243,23 @@ async function myToolHandler(args: z.infer<typeof MyToolSchema>) {
 **Anti-pattern:**
 
 ```typescript
-// ❌ WRONG — .refine() converts ZodObject → ZodEffects
-// SDK emits { properties: {}, required: [] } — agent cannot pass arguments
+// ❌ WRONG — an outer .transform() yields a pipe; the SDK advertises { properties: {}, required: [] }
 const MyToolSchema = z.object({
   project_path: z.string().optional(),
-  cwd_path: z.string().optional(),
-}).refine(mutuallyExclusivePaths, { message: MUTUAL_EXCLUSIVITY_PATH_MSG });
+}).transform((v) => v);
 ```
 
-**Exception:** Field-level `.refine()`, `.transform()`, or `.preprocess()` applied to an individual field definition (e.g., `z.string().refine(...)`, `plan_file: z.string().refine(v => v === 'plan.md', ...)`, `confidence: numericInput(z.number().min(0).max(1))`) is safe — the outer `z.object()` remains a `ZodObject`. See [Numeric Tool Inputs Use the Shared Coercing Helpers](#numeric-tool-inputs-use-the-shared-coercing-helpers) for the `.preprocess()` case.
+**Exception:** Field-level `.refine()`, `.transform()`, or `.preprocess()` applied to an individual field (e.g., `z.string().refine(...)`, `confidence: numericInput(z.number().min(0).max(1))`) is safe — the outer `z.object()` stays an object schema. See [Numeric Tool Inputs Use the Shared Coercing Helpers](#numeric-tool-inputs-use-the-shared-coercing-helpers) for the `.preprocess()` case.
 
-**Regression guard:** `tests/tools/schema-integrity.test.ts` derives its tool set from `registerAllTools()` (`src/tools/registry.ts`) and asserts every registered tool's outer schema is a `ZodObject` instance (not `ZodEffects`), plus non-empty JSON Schema `properties` for every tool except the explicit `ZERO_PARAMETER_TOOLS` allowlist (currently `ledger_ping`, whose `z.object({})` is legitimately parameter-free). This test fails if a `.refine()` / `.transform()` / `.superRefine()` is re-added to any outer schema.
+**Regression guard:** `tests/tools/schema-integrity.test.ts` connects a real `McpServer` to a `Client` over `InMemoryTransport` and asserts, on the `listTools()` response, that every tool except the `ZERO_PARAMETER_TOOLS` allowlist (currently `ledger_ping`) advertises non-empty `inputSchema.properties`, that the advertised names equal those `registerAllTools()` returned, and that numeric fields keep `integer` / `number` types. A mock-capture companion asserts every captured outer schema has `_zod.def.type === 'object'`, and synthetic cases pin that an outer `.transform()` yields `'pipe'` while an outer `.refine()` stays `'object'`.
+
+---
+
+### UUID Fields Use `uuidField()`
+
+**Rule:** Every UUID field (storage schema, tool input or HTTP body) uses `uuidField()` from `src/schema/common.ts`, never `z.string().uuid()` or an inline `z.guid()`.
+
+**Reason:** `uuidField()` returns `z.guid()`, which keeps zod 3's lenient 8-4-4-4-12 hex acceptance. zod 4's `z.string().uuid()` is RFC-strict and would reject stored IDs that are not RFC-valid. One owner means the strictness policy changes in one place.
 
 ---
 
@@ -275,7 +281,7 @@ const MyToolSchema = z.object({
 
 **Storage-schema exemption:** These helpers are for **tool and HTTP inputs only**. Never apply them to a storage schema (e.g. `InsightSchema` in `schema/knowledge.ts`) — a string-encoded number in a persisted record is data corruption and must keep failing strictly on read, not self-heal.
 
-**Field-level only:** Per the [outer-tool-schema restriction](#do-not-use-refine-transform-or-superrefine-on-outer-tool-schemas) above, only ever wrap an individual field's schema. Never apply `numericInput()` (or any of the named constructors) to the outer `z.object()` of a tool's `inputSchema` — doing so converts it from a `ZodObject` to a `ZodEffects`, blanking the advertised tool signature the same way an outer `.refine()` does.
+**Field-level only:** Per the [outer-tool-schema restriction](#do-not-use-transform-pipe-or-outer-zpreprocess-on-outer-tool-schemas) above, only ever wrap an individual field's schema. Never apply `numericInput()` (or any of the named constructors) to the outer `z.object()` of a tool's `inputSchema` — doing so converts it to a `pipe` with no shape, blanking the advertised tool signature.
 
 **Regression guard:** `tests/tools/schema-integrity.test.ts` asserts the emitted JSON Schema `type` and bound keywords (`minimum`/`maximum`/`exclusiveMinimum`) for every helper-wrapped field, so a future switch to `z.coerce` or `z.union` that degrades or changes the advertised signature fails the build.
 

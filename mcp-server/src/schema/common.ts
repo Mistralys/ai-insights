@@ -40,19 +40,21 @@ export const SLUG_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
 // every other input (numbers, `null`, booleans, objects, `""`) falls through
 // to the inner schema unchanged, so `null`/`true`/`""` keep failing loudly.
 //
-// These helpers are for **tool and HTTP inputs only** — arguments supplied
+// The coercing helpers (`numericInput()` and the wrappers built on it) are
+// for **tool and HTTP inputs only** — arguments supplied
 // by an external caller. Never apply them to a storage schema (e.g.
 // `InsightSchema` in `schema/knowledge.ts`): a `"0.9"` string in a stored
 // record is data corruption and must keep failing strictly on read, not
 // self-heal.
 //
 // The wrapper is field-level only. Per `constraints-code-style.md` §
-// *Do Not Use `.refine()`, `.transform()`, `.superRefine()`, or
-// `.preprocess()` on Outer Tool Schemas*, applying any effect to the outer
-// `z.object()` of a tool's `inputSchema` converts it from a `ZodObject` to a
-// `ZodEffects`, which the MCP SDK serialises as an empty `properties: {}` —
-// blanking the advertised tool signature. Only ever wrap an individual
-// field's schema, never the object itself.
+// *Do Not Use `.transform()`, `.pipe()`, or Outer `z.preprocess()` on Outer
+// Tool Schemas*, applying an outer
+// `.transform()` or `.preprocess()` to a tool's `inputSchema` turns it into a
+// `pipe` with no object shape, which the MCP SDK serialises as an empty
+// `properties: {}` — blanking the advertised tool signature. (An outer
+// `.refine()` stays an object in zod 4, but is still barred by convention.)
+// Only ever wrap an individual field's schema, never the object itself.
 //
 // One further surface worth knowing about: the conversion accepts any
 // string `Number()` can parse, not just plain decimal literals — hex
@@ -69,7 +71,7 @@ export const SLUG_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
  * Field-level only — see the module docblock above for why this must never
  * wrap an outer tool `z.object()`.
  */
-export function numericInput<T extends z.ZodTypeAny>(inner: T) {
+export function numericInput<T extends z.ZodType>(inner: T) {
   return z.preprocess((value) => {
     if (typeof value === 'string' && value.trim() !== '') {
       return Number(value);
@@ -99,4 +101,25 @@ export function nonNegativeIntInput() {
  */
 export function confidenceInput() {
   return numericInput(z.number().min(0).max(1));
+}
+
+// ─── UUID Field ────────────────────────────────────────────────────────────
+
+/**
+ * Shared validator for UUID-shaped identifiers.
+ *
+ * Returns `z.guid()`, which accepts any 8-4-4-4-12 hex string — the same
+ * lenient shape zod 3's string UUID check accepted. It is deliberately NOT
+ * RFC-strict (`z.uuid()` would check version and variant nibbles): IDs stored
+ * by earlier versions, migrations or hand edits are not guaranteed RFC-valid,
+ * and tightening validation inside a dependency upgrade would be a silent
+ * data-compatibility change.
+ *
+ * Unlike the coercing helpers above, this is valid for storage schemas and
+ * tool/HTTP input schemas alike — validation must be identical on both sides.
+ * Chain `.optional()`, `.nullable()` or `.describe()` as needed. To change the
+ * UUID policy across the codebase, change this one function.
+ */
+export function uuidField() {
+  return z.guid();
 }

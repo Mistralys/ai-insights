@@ -44,7 +44,7 @@ import { mkdir, writeFile, stat, readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { ApiError } from '../src/gui/errors.js';
+import { ApiError, validationError } from '../src/gui/errors.js';
 import {
   loadStoresConfig,
   saveStoresConfig,
@@ -80,10 +80,6 @@ const execFileAsync = promisify(execFile);
 // ---------------------------------------------------------------------------
 // Private helpers
 // ---------------------------------------------------------------------------
-
-function validationError(message: string, details?: unknown): never {
-  throw new ApiError('VALIDATION_ERROR', message, details);
-}
 
 /**
  * Runs a single git command in the given directory with a 5-second timeout.

@@ -22,7 +22,7 @@ Every time the menu opens, it runs a set of instant health checks and displays t
 | MCP Server dist built | `mcp-server/dist/index.js` exists |
 | Orchestrator venv present | `orchestrator/.venv/` exists |
 | Git hooks installed | `.githooks/` is active in `.git/config` |
-| Node.js ≥ 18 | Current Node.js version meets the minimum requirement |
+| Node.js matches .nvmrc | Current Node.js major meets the major named in `.nvmrc` |
 
 The **Doctor** command runs a fuller set of checks including dependency freshness and persona staleness — see below.
 

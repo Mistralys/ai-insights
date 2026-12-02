@@ -43,7 +43,7 @@ The Project Ledger MCP Server manages persistent project state for multi-agent A
 
 ## Requirements
 
-- **Node.js** >= 18 (ESM-compatible)
+- **Node.js** >= 26 (ESM-compatible; see the repository `.nvmrc`)
 - **npm** or compatible package manager
 
 ---

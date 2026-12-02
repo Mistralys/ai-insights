@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Workspace root — dev tooling for scripts/ test suite",
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
     "test": "npm run test:scripts",
     "test:scripts": "vitest run scripts/tests/"
@@ -16,6 +19,7 @@
     "ai-insights-browser": "./scripts/ai-insights-browser.js"
   },
   "devDependencies": {
-    "vitest": "^4.0.18"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

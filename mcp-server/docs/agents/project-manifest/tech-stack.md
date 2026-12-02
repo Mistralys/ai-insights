@@ -4,9 +4,9 @@
 
 | Component | Version | Notes |
 |-----------|---------|-------|
-| **Runtime** | Node.js | ESM module system |
+| **Runtime** | Node.js >= 26 | ESM module system |
 | **Language** | TypeScript 5.7.2 | Strict mode enabled |
-| **Target** | ES2022 | Node16 module resolution |
+| **Target** | ES2024 | Node16 module resolution |
 | **Package Manager** | npm | Standard Node.js tooling |
 
 ---
@@ -17,8 +17,8 @@
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| `@modelcontextprotocol/sdk` | ^1.30.0 | MCP server implementation and STDIO transport |
-| `zod` | ^3.24.1 | Runtime schema validation and type inference |
+| `@modelcontextprotocol/sdk` | ^1.30.0 | MCP server implementation and STDIO transport (accepts zod 3 and 4) |
+| `zod` | ^4.6.7 | Runtime schema validation and type inference |
 | `proper-lockfile` | ^4.1.2 | Cross-platform file locking with retry logic |
 
 No HTTP client dependency is added for the `errorcode-incrementor` error-code provider (`src/error-codes/providers/errorcode-incrementor-provider.ts`): it uses Node's global `fetch` directly, and the core's own `AbortSignal.timeout()`-derived `ctx.signal` (see `allocator.ts`) for its request timeout — both already available on the Node version this project targets.
@@ -27,13 +27,14 @@ No HTTP client dependency is added for the `errorcode-incrementor` error-code pr
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| `@types/node` | ^22.10.5 | Node.js type definitions |
+| `@types/node` | ^26.6.11 | Node.js type definitions |
 | `@types/proper-lockfile` | ^4.1.4 | Type definitions for proper-lockfile |
-| `@vitest/coverage-v8` | ^4.0.18 | V8-based code coverage reporter for vitest |
+| `@vitest/coverage-v8` | ^5.1.2 | V8-based code coverage reporter for vitest; scope is `src/**` and `gui/**`, minus `gui/public/**` (see `vitest.config.ts`) |
 | `jsdom` | ^29.0.0 | DOM implementation for GUI tests |
 | `tsx` | ^4.19.2 | TypeScript execution for development |
 | `typescript` | ^5.7.2 | TypeScript compiler |
-| `vitest` | ^4.0.18 | Unit and integration testing framework |
+| `vite` | ^8.4.1 | Vite 8, a peer of vitest, declared explicitly rather than left to the auto-installed peer |
+| `vitest` | ^5.1.2 | Unit and integration testing framework; the range is identical to the root `vitest` (enforced by `scripts/tests/node-version-consistency.test.js`) |
 
 ### Dependency Overrides
 
@@ -136,6 +137,7 @@ All data structures are defined as **Zod schemas first**:
 - TypeScript types are inferred from schemas (`z.infer<typeof Schema>`)
 - Runtime validation on all reads and writes
 - Centralized schema definitions in `src/schema/`
+- UUID fields use `uuidField()` from `src/schema/common.ts` (`z.guid()`), never `z.string().uuid()`
 
 **Key Files:**
 - `src/schema/work-package.ts`

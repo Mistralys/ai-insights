@@ -21,7 +21,7 @@ import {
   TaskSort,
   TaskStatusFilter,
 } from '../schema/task.js';
-import { nonNegativeIntInput, numericInput, positiveIntInput } from '../schema/common.js';
+import { nonNegativeIntInput, numericInput, positiveIntInput, uuidField } from '../schema/common.js';
 
 /**
  * Task MCP tools. Thin wrappers over `storage/task-collection.ts`: they
@@ -159,7 +159,7 @@ async function addTask(args: z.infer<typeof AddTaskSchema>) {
 // ─── Tool: ledger_get_task ────────────────────────────────────────────────
 
 const GetTaskSchema = z.object({
-  id: z.string().uuid().describe('UUID of the task.'),
+  id: uuidField().describe('UUID of the task.'),
 });
 
 async function getTaskTool(args: z.infer<typeof GetTaskSchema>) {
@@ -239,7 +239,7 @@ async function searchTasksTool(args: z.infer<typeof SearchTasksSchema>) {
 // ─── Tool: ledger_update_task ─────────────────────────────────────────────
 
 const UpdateTaskSchema = z.object({
-  id: z.string().uuid().describe('UUID of the task to update.'),
+  id: uuidField().describe('UUID of the task to update.'),
   text: z.string().optional().describe('Optional. Replacement task text.'),
   tags: z.array(z.string()).optional().describe('Optional. Replaces the full tag list.'),
   reference: z.string().nullable().optional().describe('Optional. New ticket reference; null clears it.'),
@@ -279,7 +279,7 @@ async function updateTaskTool(args: z.infer<typeof UpdateTaskSchema>) {
 // ─── Tool: ledger_delete_task ─────────────────────────────────────────────
 
 const DeleteTaskSchema = z.object({
-  id: z.string().uuid().describe('UUID of the task to delete.'),
+  id: uuidField().describe('UUID of the task to delete.'),
 });
 
 async function deleteTaskTool(args: z.infer<typeof DeleteTaskSchema>) {

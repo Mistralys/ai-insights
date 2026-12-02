@@ -1,20 +1,17 @@
 # Orchestrator Changelog
 
-## v1.6.0 - **WIP; UNRELEASED** - Supervisor Re-Cancellation Fix and Live-Test Gating
+## v1.6.0 - Supervisor Re-Cancellation Fix and Live-Test Gating
 
-**Fixed the halted-work-package sweep re-cancelling, and misleadingly warning about, a work
-package the rework limit had already cancelled in the same pass.** Live LLM tests are now
-properly gated by default, skipping with a clear reason instead of surfacing a raw
-authentication error, and the rework limit now derives from the shared workflow manifest
-instead of a hardcoded value.
+**Fixed a work package being cancelled twice, with a misleading warning, after the rework limit
+had cancelled it.** Live LLM tests now skip with a clear reason by default instead of a raw
+authentication error, and the rework limit now comes from the shared workflow manifest.
 
-- Supervisor: Fixed halted-WP sweep from re-cancelling an already-cancelled work package.
-- Tests: Live LLM tests now gate by default, skipping with a clear reason instead of a raw error.
-- Config: Rework limit now derives from the shared manifest instead of a hardcoded value.
-- Docs: Removed stale hardcoded test-count mentions from orchestrator documentation.
-- Tests: Added coverage for the supervisor fix, live-test gating, and manifest/config parity.
-- Tests: Fixed all 22 `ruff` findings under `tests/` — no `# noqa` or per-file ignores added.
-- CI: Widened the `ruff` gate (CI job and pre-commit hook) to cover `tests/` alongside `src/`.
+- Supervisor: Fixed a rework-limit-cancelled work package being cancelled again in the same pass.
+- Tests: Live LLM tests skip by default with a clear reason instead of a raw error.
+- Config: Rework limit now derives from the shared workflow manifest.
+- Tests: Added coverage for the supervisor fix, live-test gating and config parity.
+- CI: The lint gate now also covers the test suite.
+- Docs: Removed stale test-count mentions from the documentation.
 
 ## v1.5.0 - Supervisor Rework-Limit Cancellation
 

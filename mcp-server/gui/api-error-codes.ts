@@ -29,7 +29,7 @@
 
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
-import { ApiError, describeZodIssues } from '../src/gui/errors.js';
+import { validationError, zodValidationError } from '../src/gui/errors.js';
 import { getProvider, listProviders, listProviderLoadErrors, type ProviderLoadError } from '../src/error-codes/provider-registry.js';
 import { loadErrorCodeConfig, readErrorCodeConfig, updateErrorCodeConfig, TemporaryPrefixSchema, type ErrorCodeConfig } from '../src/error-codes/config-store.js';
 import {
@@ -43,10 +43,6 @@ import { createRedactingLogger, redact } from '../src/error-codes/redact.js';
 import { listTemporaryCodes, type TemporaryCodeEntry } from '../src/error-codes/temporary-codes.js';
 import { resolveErrorCodesDir, resolveErrorCodePluginDir, resolveErrorCodeProviderDataDir } from '../src/storage/store-registry.js';
 import type { AllocationRequest, ErrorCodeProvider, ProviderContext, SettingField, TestOutcome } from '../src/error-codes/provider-api.js';
-
-function validationError(message: string, details?: unknown): never {
-  throw new ApiError('VALIDATION_ERROR', message, details);
-}
 
 // ---------------------------------------------------------------------------
 // GET /api/error-codes/providers
@@ -189,7 +185,7 @@ export const PutErrorCodeConfigBodySchema = z
 export async function handleUpdateErrorCodeConfig(body: unknown): Promise<ErrorCodeConfigResponse> {
   const parsed = PutErrorCodeConfigBodySchema.safeParse(body);
   if (!parsed.success) {
-    validationError(`Invalid request body: ${describeZodIssues(parsed.error.issues)}`, parsed.error.flatten().fieldErrors);
+    zodValidationError('Invalid request body', parsed.error);
   }
 
   const { active_provider, temporary_prefix, timeout_ms, retry, provider_id, settings, clear_secrets } = parsed.data;
@@ -212,7 +208,7 @@ export async function handleUpdateErrorCodeConfig(body: unknown): Promise<ErrorC
     const merged = mergeSettingsUpdate(targetProvider.settings, stored, settings ?? {}, clear_secrets ?? []);
     const schemaResult = buildSettingsSchema(targetProvider.settings).safeParse(merged);
     if (!schemaResult.success) {
-      validationError(`Invalid provider settings: ${describeZodIssues(schemaResult.error.issues)}`, schemaResult.error.flatten().fieldErrors);
+      zodValidationError('Invalid provider settings', schemaResult.error);
     }
     validatedProviderSettings = schemaResult.data;
   }
@@ -291,7 +287,7 @@ export interface TestConnectionResponse {
 export async function handleTestErrorCodeProvider(body: unknown): Promise<TestConnectionResponse> {
   const parsed = TestErrorCodeProviderBodySchema.safeParse(body);
   if (!parsed.success) {
-    validationError(`Invalid request body: ${describeZodIssues(parsed.error.issues)}`, parsed.error.flatten().fieldErrors);
+    zodValidationError('Invalid request body', parsed.error);
   }
   const { provider_id, settings } = parsed.data;
 
@@ -306,7 +302,7 @@ export async function handleTestErrorCodeProvider(body: unknown): Promise<TestCo
 
   const schemaResult = buildSettingsSchema(provider.settings).safeParse(merge.settings);
   if (!schemaResult.success) {
-    validationError(`Invalid provider settings: ${describeZodIssues(schemaResult.error.issues)}`, schemaResult.error.flatten().fieldErrors);
+    zodValidationError('Invalid provider settings', schemaResult.error);
   }
   const validatedSettings = schemaResult.data;
   const secrets = collectSecrets(provider.settings, validatedSettings);

@@ -3,6 +3,9 @@
   "version": "3.41.0",
   "private": true,
   "description": "Persona build tooling for ai-insights",
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
     "build": "node ../scripts/build-personas.js",
     "check": "node ../scripts/build-personas.js --check",
