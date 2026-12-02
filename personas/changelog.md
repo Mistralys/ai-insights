@@ -1,21 +1,19 @@
 # Personas Changelog
 
-## v3.41.0 - **WIP; UNRELEASED**
+## v3.41.0 - Milestone Planning and Pipeline Stage Repair
 
-- Project Manager: Gained a stage-parity check and the new PM-only `ledger_update_pipeline_stages`
-  repair path for a work package whose stage list was mis-transcribed at creation.
-- Ledger Bootstrapper: Verifies a work package's registered stage list against its source
-  `pipeline-configuration.md` before claiming begins, instead of trusting the create call.
+**The Planner can now split large requests into milestones.** Project Manager, Ledger Bootstrapper
+and Ledger Doctor can detect and repair a mis-transcribed stage list. Stub plans now carry a
+marker so other agents never act on them.
+
+- Planner: Splits large requests into milestones and finalizes stub plans with stable numbering.
+- Planner: Integrates a synthesis' follow-ups into a named plan and lists out-of-scope items.
+- Project Manager: Gained a stage-parity check and a repair path for mis-transcribed stage lists.
+- Ledger Bootstrapper: Verifies a work package's stage list against its source before claiming.
 - Ledger Doctor: Diagnoses pipeline-stage drift and applies the same repair path.
-- Ledger, Standalone: Planner splits requests over 14 WPs into milestones, MS01 planned in full.
-- Ledger, Standalone: Planner integrates a synthesis' follow-ups into a named plan.
-- Ledger, Standalone: Planner gains a Stub Finalization mode and keeps milestone numbers stable.
-- Ledger, Standalone: stub plans carry a marker that tells every other agent not to act on them.
-- Ledger, Ledger-Support: PM and Orchestrator Runner stop on a stub plan before starting a run.
-- Ledger, Standalone: milestone plans name siblings by date-free plan name; no link rewrites.
-- Standalone: plan reviewers treat other milestones as scope and review integrated synthesis steps.
-- Standalone: Git Committer stages untracked files that belong to a commit group without asking.
-- Ledger, Standalone: Planner lists out-of-scope and deferred items after writing or changing plans.
+- Ledger-Support: Stub plans carry a marker; PM and Orchestrator Runner stop on one before a run.
+- Standalone: Plan reviewers treat other milestones as scope and review integrated synthesis steps.
+- Standalone: Git Committer stages untracked files of a commit group without asking.
 
 ## v3.40.0 - Task Reconciliation at Synthesis, Browser Tool
 

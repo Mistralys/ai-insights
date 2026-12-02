@@ -1,32 +1,34 @@
 # AI Insights Changelog
 
-## v2.17.0 - **WIP; UNRELEASED** - Pipeline Stage Correction, Tool Registry, and Supervisor Fix
-> mcp v2.14.0 · personas v3.41.0 · orchestrator v1.6.0
+## v2.17.0 - Pipeline Stage Correction and Node 26 (Breaking-XS)
+> mcp v2.14.0 · orchestrator v1.6.0 · personas v3.41.0
 
-**A work package's pipeline stage list can now be fixed after creation instead of staying wrong
-for good.** A PM-only `ledger_update_pipeline_stages` tool replaces a mis-transcribed stage list
-in place, and the Ledger Bootstrapper, Project Manager, and Ledger Doctor personas gained a
-stage-parity check that catches the mistake at registration time. The MCP server's tool registry
-is now derived rather than hand-maintained, closing a schema-coverage gap, and the orchestrator
-supervisor now handles rework-limited and halted work packages correctly.
+**Project Managers can now correct a work package's stage list in place.** Node.js 26 is now the
+minimum version. A start refused by the rework limit now leaves a record, and the orchestrator
+cancels such work packages without the duplicate cancellation and warning it used to produce.
 
-- Runtime: Node.js 26 is now the minimum. A root `.nvmrc` is the single source of truth; CI (previously Node 20) and the persona release workflow read it, the four workspace manifests declare `engines.node >=26`, and the docs state the new minimum.
-- Runtime: Vitest is upgraded from 4.1 to 5.1 in the workspace root and `mcp-server`, with `vite` 8 declared explicitly; a consistency test keeps the two `vitest` ranges identical. The upgrade also closes the `@vitest/mocker` advisories.
-- MCP: New PM-only `ledger_update_pipeline_stages` tool corrects a work package's stage list in
-  place, with guards against removing a stage with completed work.
+- MCP: Added a PM-only tool to correct a work package's stage list, with guards for completed work.
 - MCP: A start refused by the rework limit now persists the counter that tripped it.
-- MCP: Tool registry is now derived, closing a schema-coverage gap on three tools.
-- MCP: Completed tool help documentation for every registered tool.
-- Personas: Project Manager, Ledger Bootstrapper, and Ledger Doctor gained a stage-parity check
-  and drift-diagnosis path built on the new tool.
-- Orchestrator: The supervisor now cancels a rework-limited work package itself and re-polls the
-  Project Manager role, instead of routing through the `pm` node.
-- Orchestrator: Fixed the halted-WP sweep re-cancelling an already-cancelled work package.
-- Orchestrator: Live LLM tests are now gated by default as documented.
-- CI: New Root Scripts Tests job now covers the root-level scripts test suite.
-- Docs: Workflow specification's mutability and operation sections describe the new tool.
-- Docs: Workflow specification: repaired 15 broken cross-reference anchors and an unrendered warning symbol.
-- Docs: Updated root, MCP server, and orchestrator documentation accordingly.
+- MCP: Tool registry is now derived, closing a schema-validation gap on three tools.
+- MCP: Completed help documentation for every registered tool.
+- Orchestrator: Rework-limited work packages are now cancelled directly by the supervisor.
+- Orchestrator: Fixed an already-cancelled work package being cancelled again.
+- Orchestrator: Live LLM tests are now skipped by default, as documented.
+- Personas: Planner can split large requests into milestones and finalize stub plans.
+- Personas: Project Manager, Ledger Bootstrapper and Ledger Doctor detect and repair stage drift.
+- Personas: Other agents now stop on stub plans before starting a run.
+- Runtime: Node.js 26 is now the minimum version.
+- Runtime: Upgraded Vitest to 5.1, closing its dependency advisories.
+- Security: Upgraded zod to v4, fixing a memory exhaustion advisory.
+- Security: Fixed further dependency advisories in the MCP server.
+- CLI: Fixed access flags for the browser command.
+- CI: Added a Root Scripts Tests job; CI now follows the required Node version.
+- Docs: Workflow specification describes the new tool; 15 broken cross-references repaired.
+
+### Breaking Changes
+
+Node.js 26 is now the minimum version, declared in every workspace manifest and in `.nvmrc`.
+Upgrade your local Node.js before pulling; nothing else needs to change.
 
 ## v2.16.0 - Task Tools, Browser CLI and Name Mapping
 > mcp v2.13.0 · personas v3.40.0

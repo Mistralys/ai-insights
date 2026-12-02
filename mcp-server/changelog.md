@@ -1,42 +1,33 @@
 # Project Ledger MCP Server - Changelog
 
-## v2.14.0 - **WIP; UNRELEASED** - Pipeline Stage Correction, Derived Tool Registry, and Completed Help
+## v2.14.0 - Pipeline Stage Correction, Derived Tool Registry and Completed Help (Breaking-XS)
 
-**A work package's stage list can now be fixed in place, and a derived tool registry closes a
-test-coverage gap that had let three tools skip schema validation.** Every registered tool's help
-documentation is now complete, and a duplicated pipeline-start guard chain has been consolidated
-into one shared, fully-tested helper. A start refused by the rework limit now leaves a record, so
-a headless run can act on it.
+**A work package's stage list can now be corrected in place by the Project Manager.** Every
+registered tool now has complete help documentation, and a gap that let three tools skip schema
+validation is closed. A start refused by the rework limit now leaves a record, so a headless run
+can act on it.
 
-- Tools: New PM-only `ledger_update_pipeline_stages` tool replaces a work package's stage list
-  in place, with explicit safety guards against removing a stage with completed work.
-- Tools: Extracted a shared PM role guard used by the new tool and other PM-only admin tools.
-- Tools: Unified the PM-only guard order across all four work-package-admin tools before I/O.
+- Tools: Added a PM-only tool to correct a work package's stage list, guarding completed work.
 - Tools: A start refused by the rework limit now persists the counter that tripped it.
 - Tools: The Project Manager review payload names the limited stage and its rework count.
-- Tools: `ledger_begin_work` ignores auto-cancelled prerequisite runs, like `ledger_start_pipeline`.
-- Tools: Consolidated the duplicated pipeline-start guard chain into one shared helper.
-- Tools: New derived tool registry replaces the hand-maintained tool list and startup log.
-- Tools: Schema and startup-log tests now derive expectations from the registry, closing a gap.
-- Tools: UUID fields share one validator that keeps the lenient v3 format.
+- Tools: Derived tool registry replaces the hand-maintained list, closing a schema-validation gap.
 - Tools: Completed help documentation for four previously undocumented tools.
+- Tools: Starting work now ignores auto-cancelled prerequisite runs, like starting a pipeline.
+- Tools: All PM-only admin tools now reject other callers before any I/O.
+- Security: Upgraded zod to v4, fixing a memory exhaustion advisory.
+- Runtime: Node.js 26 is now the minimum version.
+- Runtime: Upgraded Vitest to 5.1, closing its dependency advisories.
 - GUI: Repository API validation errors now name the failing field.
-- Internal: GUI handlers share `validationError()` / `zodValidationError()` from `src/gui/errors.ts`.
-- Tests: Added a registry-derived suite that fails automatically when a tool lacks help coverage.
-- Tests: Added coverage for the registry, the shared start-guard helper, and the PM role guard.
-- Tests: A parity suite pins that both start tools agree on outcome and rework counts.
-- Tests: Added a derived-completeness suite proving every PM-only tool rejects before I/O.
-- Tests: Removed duplicated setup code and unsafe type casts from the rework-limit test suite.
-- Docs: Workflow specification's mutability and operation sections describe the new tool and
-  the rework-limit handling; it no longer asserts that the stage list is immutable.
-- Docs: Manifest and agent guide describe the registry, shared guard helper, and new tool.
-- Docs: Workflow specification: repaired 15 broken cross-reference anchors and an unrendered warning symbol.
-- Security: Upgraded zod to v4 to fix GHSA-mrhx-c7xc-m3w5 (memory exhaustion).
-- Runtime: Node.js 26 is now the minimum (`engines.node >=26`).
-- Runtime: Vitest upgraded from 4.1 to 5.1 with `vite` 8 declared explicitly, closing the
-  `@vitest/mocker` advisories.
-- Tests: Schema-integrity guard now checks the real tools/list response.
-- Docs: Outer-schema rule and testing guidance updated for zod 4.
+- Tests: Added suites that fail when a tool lacks help or schema coverage.
+- Tests: Added parity and PM-guard coverage for the start tools and PM-only tools.
+- Docs: Workflow specification describes the new tool and rework-limit handling.
+- Docs: Workflow specification: repaired 15 broken cross-references.
+- Docs: Manifest, agent guide and testing guidance updated for the new tool, registry and zod 4.
+
+### Breaking Changes
+
+Node.js 26 is now the minimum version (`engines.node >=26`). Upgrade your local Node.js; no code
+changes are needed.
 
 ## v2.13.0 - Task Tools and Name Mapping Tolerance
 
