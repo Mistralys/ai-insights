@@ -4,7 +4,7 @@
 
 | Component | Version | Notes |
 |-----------|---------|-------|
-| **Runtime** | Node.js ≥ 18 | CommonJS (`require`) — no transpilation step |
+| **Runtime** | Node.js ≥ 26 | CommonJS (`require`) — no transpilation step |
 | **Language** | JavaScript (ES2020+) | `'use strict'` mode; no TypeScript |
 | **Package Manager** | npm | Standard Node.js tooling |
 

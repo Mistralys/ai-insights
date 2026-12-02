@@ -10,6 +10,8 @@ stage-parity check that catches the mistake at registration time. The MCP server
 is now derived rather than hand-maintained, closing a schema-coverage gap, and the orchestrator
 supervisor now handles rework-limited and halted work packages correctly.
 
+- Runtime: Node.js 26 is now the minimum. A root `.nvmrc` is the single source of truth; CI (previously Node 20) and the persona release workflow read it, the four workspace manifests declare `engines.node >=26`, and the docs state the new minimum.
+- Runtime: Vitest is upgraded from 4.1 to 5.1 in the workspace root and `mcp-server`, with `vite` 8 declared explicitly; a consistency test keeps the two `vitest` ranges identical. The upgrade also closes the `@vitest/mocker` advisories.
 - MCP: New PM-only `ledger_update_pipeline_stages` tool corrects a work package's stage list in
   place, with guards against removing a stage with completed work.
 - MCP: A start refused by the rework limit now persists the counter that tripped it.
@@ -22,7 +24,6 @@ supervisor now handles rework-limited and halted work packages correctly.
 - Orchestrator: Fixed the halted-WP sweep re-cancelling an already-cancelled work package.
 - Orchestrator: Live LLM tests are now gated by default as documented.
 - CI: New Root Scripts Tests job now covers the root-level scripts test suite.
-- Security: Raised the workspace-root vitest to a patched 4.x for the @vitest/mocker advisories.
 - Docs: Workflow specification's mutability and operation sections describe the new tool.
 - Docs: Workflow specification: repaired 15 broken cross-reference anchors and an unrendered warning symbol.
 - Docs: Updated root, MCP server, and orchestrator documentation accordingly.

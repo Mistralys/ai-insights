@@ -6,8 +6,8 @@
 
 | Property | Backend | Frontend |
 |----------|---------|----------|
-| **Language** | TypeScript (ES2022, ESM) | Vanilla JavaScript (ES5-compatible patterns) |
-| **Runtime** | Node.js ≥ 18 | Browser (no polyfills needed) |
+| **Language** | TypeScript (ES2024, ESM) | Vanilla JavaScript (ES5-compatible patterns) |
+| **Runtime** | Node.js >= 26 | Browser (no polyfills needed) |
 | **Module System** | ESM (`import`/`export`) | Global IIFE namespaces (`var X = (function(){ … })()`) |
 | **Build Step** | None (executed via `tsx`) | None (served as-is) |
 

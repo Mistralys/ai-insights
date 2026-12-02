@@ -93,7 +93,12 @@ beforeAll(() => {
   (globalThis as any).Router         = { _setPolling: vi.fn() };
 
   // Provide a localStorage stub visible to vm.runInThisContext (see JSDoc above).
-  (global as any).localStorage = makeLocalStorageStub();
+  // Vitest 5 exposes localStorage as a getter-only property, so plain assignment throws.
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: makeLocalStorageStub(),
+    configurable: true,
+    writable: true,
+  });
 
   // Load scripts in dependency order: utils first (defines escapeHtml, ProjectNameCache,
   // makeProjectCacheKey), then api-client (defines API), then project-list (defines

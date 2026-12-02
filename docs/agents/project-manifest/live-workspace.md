@@ -4,6 +4,8 @@ What a workspace that hosts the running Ledger MCP server can break by being edi
 
 The workspace folder is named *STABLE* in the owner's checkout. The workspace-level description in the parent folder's `AGENTS.md` (outside this repository) states the owner's practice: STABLE is used for regular persona maintenance and smaller improvements and fixes, and bigger projects use a dedicated DEV workspace so the stable one keeps running. That is a stated practice, not something the code enforces. The code does support the distinction in two places: the installed server is launched from one specific checkout, and the GUI reserves port 3420 for the live copy and 3460 for a development copy. The binding rule derived from this is in [constraints.md](constraints.md#live-workspace).
 
+The host running the live Ledger server, and every client that launches it through the shim, needs Node.js >= 26 (per the repository `.nvmrc`).
+
 ## How the Live Server Is Wired
 
 | Piece | Behaviour |

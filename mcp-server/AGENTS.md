@@ -197,8 +197,8 @@ Unclear → Pause and request user clarification
 | Property | Value |
 |----------|-------|
 | **Project Name** | Project Ledger MCP Server |
-| **Language** | TypeScript 5.7.2 (ES2022 target) |
-| **Runtime** | Node.js (ESM) |
+| **Language** | TypeScript 5.7.2 (ES2024 target) |
+| **Runtime** | Node.js >= 26 (ESM) |
 | **Architecture** | MCP Server with Repository Pattern |
 | **Primary Pattern** | Schema-First Design (Zod) + Atomic Writes + File Locking |
 | **Pipeline Types** | `implementation`, `qa`, `security-audit`, `code-review`, `release-engineering`, `documentation` |

@@ -32,7 +32,9 @@ a headless run can act on it.
 - Docs: Manifest and agent guide describe the registry, shared guard helper, and new tool.
 - Docs: Workflow specification: repaired 15 broken cross-reference anchors and an unrendered warning symbol.
 - Security: Upgraded zod to v4 to fix GHSA-mrhx-c7xc-m3w5 (memory exhaustion).
-- Security: Raised vitest to a patched 4.x for the @vitest/mocker advisories.
+- Runtime: Node.js 26 is now the minimum (`engines.node >=26`).
+- Runtime: Vitest upgraded from 4.1 to 5.1 with `vite` 8 declared explicitly, closing the
+  `@vitest/mocker` advisories.
 - Tests: Schema-integrity guard now checks the real tools/list response.
 - Docs: Outer-schema rule and testing guidance updated for zod 4.
 

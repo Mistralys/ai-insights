@@ -8,7 +8,7 @@ Root-level scripts and their options are inventoried in [root-tooling.md](root-t
 
 | Toolchain | Version facts in the repository |
 |-----------|---------------------------------|
-| **Node.js** | No version is pinned: no `engines` field in any `package.json`, no `.nvmrc`. The GitHub Actions workflow runs Node 20. The root and MCP server READMEs state Node.js >= 18, and the MCP server's `@types/node` targets 22. The sources do not settle a single value, so Node 20 or newer is the safe working range <!-- TODO: verify — the owner has not recorded a supported minimum -->. |
+| **Node.js** | The root `.nvmrc` (`26`) is the single source of truth for the Node version: every CI `setup-node` step reads it, and the four workspace `package.json` files declare `engines.node` as `>=26`. Node 26 is the minimum; no older version is supported. |
 | **Python** | `orchestrator/pyproject.toml` declares `requires-python = ">=3.11"`; CI runs Python 3.11. |
 | **Package managers** | npm for the root, `mcp-server/` and `personas/` (CI installs with `npm ci`); pip inside `orchestrator/.venv` for the orchestrator. |
 
@@ -27,7 +27,7 @@ Run from the workspace root.
 | Install | `npm install` |
 | Build | None. The root has no build of its own; the persona build is `node scripts/build-personas.js`. |
 | Test | `npm test` (Vitest over `scripts/tests/`; also covers the persona build checks and the `scripts/lib/` modules) |
-| Run a single test | `npx vitest run scripts/tests/<file>.test.js` |
+| Run a single test | `npx vitest run scripts/tests/<file>.test.js`, optionally with `-t "<test name>"` (in Vitest 5, `-t` matches nested names joined with `' > '`, e.g. `-t "suite > test"`). |
 | Lint | None |
 | Typecheck | None (plain JavaScript) |
 | Interactive command center | `node scripts/cli.js`, or `./menu.sh` (macOS, Linux) / `menu.cmd` (Windows) |
@@ -45,7 +45,7 @@ Run from `mcp-server/`.
 | Install | `npm install` |
 | Build | `npm run build` (`tsc`, output in `dist/`; a type error writes nothing because of `noEmitOnError`) |
 | Test | `npm test` (Vitest). The `pretest` hook first runs `node ../scripts/build-personas.js` and then `node ../scripts/build-personas.js --check`, so every full test run rebuilds the persona output and writes the ignored `personas/name-mapping.json`. |
-| Run a single test | `npx vitest run tests/<path>/<file>.test.ts`, optionally with `-t "<test name>"`. Calling Vitest directly skips the `pretest` persona rebuild. |
+| Run a single test | `npx vitest run tests/<path>/<file>.test.ts`, optionally with `-t "<test name>"` (in Vitest 5, `-t` matches nested names joined with `' > '`, e.g. `-t "suite > test"`). Calling Vitest directly skips the `pretest` persona rebuild. |
 | Watch / coverage | `npm run test:watch`; `npm run test:coverage` (writes the ignored `coverage/` folder) |
 | Lint | None (no ESLint or Prettier configuration) |
 | Typecheck | `npx tsc --noEmit`. There is no script for it; it reads the same `tsconfig.json` as the build, which includes `src/**/*` only. |
@@ -81,7 +81,7 @@ The personas module has no test framework and no linter of its own. The build lo
 | Build | `node scripts/build-personas.js` from the workspace root (or `npm run build` in `personas/`, which calls the same script). It builds every suite and every output target; there is no flag to narrow it. |
 | Check (validate without writing) | `node scripts/build-personas.js --check` (`--dry-run` is an alias). It renders in memory and fails only on error-severity validation results; it never compares against files on disk. |
 | Test | The workspace-root `npm test` |
-| Run a single test | `npx vitest run scripts/tests/<file>.test.js` from the workspace root |
+| Run a single test | `npx vitest run scripts/tests/<file>.test.js` from the workspace root, optionally with `-t "<test name>"` (in Vitest 5, `-t` matches nested names joined with `' > '`, e.g. `-t "suite > test"`). |
 | Lint / typecheck | None (JavaScript CommonJS, no transpilation) |
 | Deploy to IDE agent folders | `node scripts/sync-personas.js` (builds first; see [live-workspace.md](live-workspace.md) for what it overwrites) |
 
@@ -94,6 +94,7 @@ Run from `orchestrator/` with its virtual environment active (`.venv/bin/activat
 | Install | `python -m venv .venv`, activate it, then `pip install -e ".[anthropic,dev]"` (add the `google` extra for Gemini). The `dev` extra carries pytest, pytest-asyncio, ruff and pip-audit. |
 | Build | None. It is a source install; `pyproject.toml` defines the `orchestrate` entry point. |
 | Test | `pytest` (configuration in `pyproject.toml`: `tests/` is the test path, asyncio mode is `auto`) |
+| Test without activating the venv | If the system `pytest` shim is broken (for example it points at a missing Python version), run `orchestrator/.venv/bin/python -m pytest` instead. |
 | Run a single test | `pytest tests/<file>.py::<TestClass>::<test_name>`, or `pytest tests/<file>.py` for one file. Markers `integration`, `live` and `deepagent` select groups with `-m`. |
 | Lint | `ruff check src/` (the CI step and the pre-commit hook both run exactly this) |
 | Typecheck | None (no mypy or pyright configuration) |
@@ -114,7 +115,7 @@ Which checks to run after which kind of change. This section builds on the [Vali
 | **Workflow logic** (state machines, routing, handoffs, edge cases) | Change the [workflow specification](../../../mcp-server/docs/agents/workflow-specification/README.md) first, then the implementation, then the tests, then [`constraints-workflow.md`](../../../mcp-server/docs/agents/project-manifest/constraints-workflow.md). Run `npm test` and `npx tsc --noEmit` in `mcp-server/`. |
 | **`shared/workflow-manifest.json`** (roles, pipelines, status enums) | `node scripts/validate-workflow-manifest.js`; `npm run check:roles` in `mcp-server/`; `npm test` in `mcp-server/`; the persona build, because persona `role` values are validated against it. The running server only sees the change after a restart (see [live-workspace.md](live-workspace.md)). |
 | **MCP server code** (`mcp-server/src/`) | `npm run build` (type errors stop it), `npx tsc --noEmit`, `npm test` in `mcp-server/`. Update the module manifest documents the change touches. |
-| **GUI** (`mcp-server/gui/`) | The `mcp-server/` test suite. The GUI is not type-checked by `tsc`, so start it on port 3460 and exercise the changed view <!-- TODO: verify — the repository states no manual GUI verification step -->. |
+| **GUI** (`mcp-server/gui/`) | The `mcp-server/` test suite. The GUI is not type-checked by `tsc`, so start it from the DEV workspace with `node scripts/run-gui.js -- --port 3460` (see the [GUI Port Convention](../../../mcp-server/gui/docs/agents/project-manifest/constraints.md), section 23) and exercise the changed view. The repository defines no further manual verification checklist. |
 | **Root script or shared library** (`scripts/`, `scripts/lib/`) | The workspace-root `npm test`, plus a run of the changed script with `--dry-run` or `--check` where it offers one. Update [root-tooling.md](root-tooling.md) and the root `README.md`. |
 | **Orchestrator** (`orchestrator/src/`) | `ruff check src/` and `pytest` in `orchestrator/`. A change to its prompts, persona-file lookups or model slugs also calls for the matching rows of the Dependency Table. |
 | **Changelog entry or archive** | `node scripts/check-version-sync.js` (module changelog versus package manifest); the personas build warns when the newest `personas/changelog.md` entry is oversized. The rules are in [Changelog Convention](constraints.md#changelog-convention). |

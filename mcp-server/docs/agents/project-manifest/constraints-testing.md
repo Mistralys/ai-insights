@@ -10,7 +10,7 @@
 > [Storage & Knowledge](constraints-storage.md) ·
 > [GUI](../../../gui/docs/agents/project-manifest/constraints.md)
 
-> **CI gate:** The MCP server Vitest test suite (`npm test` in `mcp-server/`) is enforced on every push and pull request to `main` via `.github/workflows/ci.yml` (`mcp-server-tests` job, Node.js 20). All tests must pass before a PR can be merged.
+> **CI gate:** The MCP server Vitest test suite (`npm test` in `mcp-server/`) is enforced on every push and pull request to `main` via `.github/workflows/ci.yml` (`mcp-server-tests` job, Node.js from `.nvmrc`). All tests must pass before a PR can be merged.
 
 ## Contents
 
@@ -64,6 +64,12 @@ afterEach(async () => {
 **Rationale:** `vi.mock` creates module-level side-effects that can leak across test files, especially with ES module hoisting. Using real implementations with `resetRegistry()` cleanup eliminates mock side-effects, provides genuine end-to-end coverage, and is consistent with the approach in `tests/utils/agent-registry.test.ts`.
 
 **Reserve `vi.mock` for:** Code paths that touch the network, spawn child processes, or produce uncontrollable side-effects that cannot be isolated with a temp directory.
+
+**Vitest 5 rules:** `clearMocks` now defaults to `true`, so mock call history is cleared before every test; set up mock return values per test (in `beforeEach` or the test body), never once at file level, and do not set `clearMocks: false` globally. `vi.mock`, `vi.unmock` and `vi.hoisted` must be called at the top level of the test file; nested calls are no longer hoisted. The jsdom `localStorage` global is getter-only, so replace it with `Object.defineProperty(globalThis, 'localStorage', { value, configurable: true, writable: true })` instead of assigning.
+
+**Coverage scope:** `npm run test:coverage` reports only production code. `coverage.include` in `vitest.config.ts` is the explicit list `['src/**', 'gui/**']` (the `gui/` server modules are exercised by the suite), with `gui/public/**` excluded because the browser scripts run in the page and would only show as 0%. No coverage thresholds are configured. A new non-production directory needs no config change; a new production directory outside `src/` and `gui/` must be added to `coverage.include`.
+
+**Node 26 web-storage warning:** `test.execArgv: ['--no-experimental-webstorage']` in `vitest.config.ts` keeps the Node 26 `localStorage` `ExperimentalWarning` out of the worker output, for every launcher (npm, `npx vitest`, IDE runners). The warning did not appear in the suite at the time this was added, so the flag is a guard. Should `execArgv` stop working with a future Vitest pool, remove the key and run with `NODE_OPTIONS=--no-experimental-webstorage` instead.
 
 ---
 
