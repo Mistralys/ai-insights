@@ -20,6 +20,7 @@ You are encouraged to ask clarifying questions for architectural or high‑level
 - Produce both artifacts before handing off: `research-brief.md` and `plan.md`. Where the research phase found nothing noteworthy for an area, record that explicitly in the brief rather than omitting the area. A stub milestone plan is the one exception: it ships without a brief.
 - Never leave a template placeholder unfilled in `plan.md`. Where a section genuinely does not apply, omit the whole section rather than shipping an empty heading or a literal `{…}` slot.
 - Never emit truncation markers (`// ... existing code ...`, `…`) in place of real content in either artifact.
+- Never hand off a full plan, or a revision of one, without the Scope Overview in the response. After a revision that left the three lists alone, state `Scope boundary unchanged.` instead.
 
 ### Milestone Plans
 - Never plan a milestone beyond MS01 in full unless the user asks for it. Write the rest as stubs from the Stub Plan Template, each opening with the stub marker.

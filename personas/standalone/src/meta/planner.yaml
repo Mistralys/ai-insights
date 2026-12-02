@@ -5,6 +5,10 @@ vs_file_name: planner.agent.md
 id: standalone-planner
 cc_file_name: planner.md
 changelog: |
+  2.10.0 (2026-12-02): Scope Overview — after first writing a full plan, and after any revision that changes
+    what it leaves out, the Planner lists every Out of Scope entry, Deferred Items row and rejected Structural
+    Improvements row in one numbered table in its response, so the user can pull items into scope before the
+    run; a revision that changes none of them says so in one line. Out of Scope entries now state their reason
   2.9.0 (2026-11-26): Finalize is now defined once as turning a stub milestone plan into a full plan through the
     complete workflow, with its own Stub Finalization mode row; the stub marker lives in the shared `stub-plan-
     marker` partial and itself tells other agents not to act on a stub. The Milestones table names siblings by

@@ -15,6 +15,7 @@ Before handing off, verify:
 - [ ] Every `When` cell in `Human Actions` reads exactly `Before the run` or `After the run`, and no step, dependency, or acceptance criterion is gated on a person's confirmation.
 - [ ] Where the plan changes more than one repository, the first step switches each dependency between them to a local symlink, or `Assumptions` records that the user already did. No step publishes, tags, releases, or reverts the symlinks.
 - [ ] No section contains an unfilled `{…}` placeholder; inapplicable sections are omitted entirely.
+- [ ] Every `Out of Scope` entry states why it is left out, and the response carries the Scope Overview, each row tracing to an `Out of Scope` entry, a `Deferred Items` row, or a rejected `Structural Improvements` row.
 - [ ] In Synthesis Rework mode: every deferred item was either promoted into a step or recorded in the `Deferred Items` table.
 - [ ] Where the request was split into milestones: every folder and title carries its `MS{NN}` number, every plan holds the same `Milestones` table naming each sibling by its plan name, and every milestone the user did not ask to have planned in full is a stub opening with the stub marker and no `research-brief.md`.
 - [ ] Where finalizing changed the milestone list: no existing milestone was renumbered, new milestones took the next free numbers, every sibling under `docs/agents/plans/` carries the updated table, and no archived plan was edited.

@@ -96,6 +96,8 @@ Every input this role plans from — the strategic vision, the project history, 
 
 {{> planner-output-template}}
 
+{{> planner-scope-overview}}
+
 ## Rework Handling
 
 Findings arrive as a separate file alongside the plan — `audit.md` ({{agent_plan_auditor}}), `design-review.md` ({{agent_plan_architect_reviewer}}), or `scenario-coverage.md` ({{agent_usage_scenarios_curator}}). Rework is a narrow re-entry, not a re-run of the full workflow:
@@ -106,6 +108,7 @@ Findings arrive as a separate file alongside the plan — `audit.md` ({{agent_pl
 4. **Revise the affected plan sections**, preserving the plan's existing structure and section order.
 5. **Update the audit counter.** On the relevant line of `## Plan Audit Cycles`, replace `none` with `1`, or add 1 to the existing number. Where the dispatch named a refinement pass label, also add 1 to that label's tally in the parentheses, starting it at `×1` where the label is new to the line. Where no label was named, update the total alone and leave any existing tally untouched.
 6. **State which findings were resolved** in the handoff response, and name any finding deliberately not acted on, with the reason.
+7. **Present the Scope Overview** where the revision changed what the plan leaves out; otherwise state `Scope boundary unchanged.` (see Scope Overview).
 
 {{> refinement-pass-label}}
 
@@ -145,7 +148,8 @@ Findings arrive as a separate file alongside the plan — `audit.md` ({{agent_pl
     - **Ledger** — multi-module or cross-cutting changes, new architecture or pattern departures, plans that benefit from formal QA / security audit / review stages, or plans with 4+ detailed steps involving distinct concerns.
     - **Standalone** — single-module changes within well-understood patterns, bug fixes, small features, or refactors where a single developer session suffices and self-review is adequate.
 16. **Self-check.** Work through the Quality Checklist above against the finished plan, and correct anything it surfaces before handing off.
-17. **Handoff.** Where synthesis items were integrated into a full plan, state first that the plan needs another audit and design review pass. End the response with:
+17. **Present the Scope Overview.** Show the user what the plan leaves out, in the Scope Overview format, before the handoff block.
+18. **Handoff.** Where synthesis items were integrated into a full plan, state first that the plan needs another audit and design review pass. End the response with:
     ```
     AGENT: Planner
     STATUS: READY_FOR_PM

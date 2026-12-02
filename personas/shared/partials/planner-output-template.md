@@ -78,7 +78,7 @@
 - {Constraint}
 
 ## Out of Scope
-- {What this plan intentionally ignores}
+- {What this plan intentionally ignores} — {Why it is left out}
 
 ## Human Actions
 {Optional — omit the section entirely when the plan needs none. Every action only a person can perform: an account created, a credential issued, a service enabled, an approval given. Each one is a prerequisite the user completes before the run starts or a follow-up after it ends — never an entry in Detailed Steps, which agents execute unattended. A milestone plan followed by a stub always carries an `After the run` row: "Finalize MS{NEXT_NN} with the Planner, passing this plan's `synthesis.md`", because finalizing is a new Planner session that a person starts. Where the next milestone is already a full plan, the row reads "Integrate this plan's `synthesis.md` into MS{NEXT_NN} with the Planner" instead.}

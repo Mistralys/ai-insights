@@ -54,7 +54,7 @@ These agents manage the ledger workflow infrastructure: initializing projects, d
 ---
 ## Ledger Pipeline Personas (9-Stage Workflow)
 
-### Stage 1 — Planner (v2.15.0)
+### Stage 1 — Planner (v2.16.0)
 
 **Identity:** Chief Product Officer (CPO)
 
@@ -335,7 +335,7 @@ Orchestrate iterative plan refinement: architectural review, finding integration
 
 ---
 
-### Planner — Standalone (v2.9.0)
+### Planner — Standalone (v2.10.0)
 
 **Identity:** Chief Product Officer (CPO)
 
