@@ -8,7 +8,7 @@ This document tracks the reduction pass on the two Planner personas: the ledger 
 
 The two personas share nine `planner-*` partials in `personas/shared/partials/`, so most cuts land in both at once.
 
-The pass runs in increments. The statement-level cuts come first. Each scope decision follows separately, with a round of real Planner sessions between increments to check that nothing it relied on is gone.
+The pass was planned in increments: statement-level cuts first, then each scope decision separately, with a round of real Planner sessions between increments. It stopped after Step 1 — see Outcome.
 
 ## Size Tracking
 
@@ -52,19 +52,30 @@ These cuts need no scope decision. Each one removes a statement the agent would 
 
 Where one of these comes back, restore narrowly: put back the one statement that prevents it, not the whole rule group it came from.
 
-## Open Scope Decisions
+## Outcome (2026-12-03)
 
-These are the owner's call. Each one is a separate increment, tested before the next starts. The order is by how much weight each removes from every future addition.
+The pass stops after Step 1. No scope decision is taken.
+
+- **No failure prompted it.** The pass started from a worry about word count, not from a Planner session that went wrong. A reduction bets the agent copes without what is removed; with no failure to fix, that bet has nothing to win.
+- **Size is not the trigger.** The guide budgets by session length, not persona length (Trigger Anchoring), and the 60-Second Rule judges structure, not length. None of the guide's reduction triggers is a word count. At 8.3k and 7.0k words the Planners sit at the high end of the suite but are not outliers, and much of that weight is in output templates, which are read at the moment they apply.
+- **Trigger anchoring holds.** The duties most likely to be dropped each have their own numbered workflow step with an output slot: milestone-split check, structural observations, knowledge base reconciliation, self-check, Scope Overview.
+- **The two multiplying modes are in active use.** Milestone plans and synthesis integration were adopted on purpose for cross-repository projects: a finished milestone's synthesis items flow into the next milestone's plan or stub. They stay.
+
+Step 1 stays in place. Its watch list above still applies during normal use. Where one of those failures shows up, restore narrowly.
+
+## Scope Decisions (closed)
+
+These were the owner's call. All five are closed without change.
 
 | # | Decision | Reach | Options | Status |
 |---|---|---|---|---|
-| 1 | **Milestone plans** (both) | Own section (~650 words), Stub Plan Template, the plan's Milestones section, Output Location note, Human Actions row, 3 Core Rules, 3 checklist items, 2 workflow steps, the Stub Finalization mode | (a) keep all; (b) fold Stub Finalization into Normal Planning as a request source; (c) also drop *Changing the milestone list*. Recommended: (b), plus (c) if the list rarely changes | Open |
-| 2 | **Synthesis integration into an existing plan** (both) | *Integrating Into an Existing Plan* (three target cases), Inputs, Output Location, checklist, Human Actions row text, handoff step | Keep, or make the rework plan the only path | Open |
-| 3 | **Sub-agent dispatch** (both) | One capability line, which pulls in the suite-wide `subagent-briefing` and `subagent-wait-claude-code` partials (~800 words on Claude Code) | Keep the `Task` / `agent` grant, or drop it and both partials | Open |
-| 4 | **Refinement pass label / per-model audit tally** (ledger) | Section (~200 words), an input, Rework Handling step 5, the template note | Keep; keep the plain counter only; drop the counter | Open |
-| 5 | **Knowledge Base Reconciliation** (ledger) | The `knowledge-ownership` partial (~300 words), the plan template section, workflow step 13, a checklist item, the Outputs mention | (a) keep; (b) replace the ownership partial with one inline sentence and keep the table; (c) drop reconciliation from the Planner | Open |
+| 1 | **Milestone plans** (both) | Own section (~650 words), Stub Plan Template, the plan's Milestones section, Output Location note, Human Actions row, 3 Core Rules, 3 checklist items, 2 workflow steps, the Stub Finalization mode | (a) keep all; (b) fold Stub Finalization into Normal Planning as a request source; (c) also drop *Changing the milestone list*. Recommended: (b), plus (c) if the list rarely changes | **Keep (a).** Used for cross-repository projects; Stub Finalization is how stubs become full plans |
+| 2 | **Synthesis integration into an existing plan** (both) | *Integrating Into an Existing Plan* (three target cases), Inputs, Output Location, checklist, Human Actions row text, handoff step | Keep, or make the rework plan the only path | **Keep.** This is how a finished milestone's synthesis items reach the next milestone |
+| 3 | **Sub-agent dispatch** (both) | One capability line, which pulls in the suite-wide `subagent-briefing` and `subagent-wait-claude-code` partials (~800 words on Claude Code) | Keep the `Task` / `agent` grant, or drop it and both partials | **Keep.** Not a mode, so it multiplies nothing; no observed failure |
+| 4 | **Refinement pass label / per-model audit tally** (ledger) | Section (~200 words), an input, Rework Handling step 5, the template note | Keep; keep the plain counter only; drop the counter | **Keep.** Not a mode, so it multiplies nothing; no observed failure |
+| 5 | **Knowledge Base Reconciliation** (ledger) | The `knowledge-ownership` partial (~300 words), the plan template section, workflow step 13, a checklist item, the Outputs mention | (a) keep; (b) replace the ownership partial with one inline sentence and keep the table; (c) drop reconciliation from the Planner | **Keep (a).** Anchored in its own workflow step and template slot; no observed failure |
 
-Removing or merging a mode (decision 1 or 2) makes the persona version a breaking change.
+**When to reopen:** the guide's own triggers, not word count. That means the owner can no longer hold the persona in mind, a Planner session fails in a way a removed or crowded statement explains, or a new capability needs edits in four or more places. Removing or merging a mode (decision 1 or 2) would then be a breaking change.
 
 ## Noted, Not Acted On
 
