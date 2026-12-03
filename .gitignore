@@ -14,6 +14,9 @@
 /docs/agents/insights/
 /docs/agents/**/insights.jsonl
 
+# Paralizer-Created Workspace Marker file
+.ai-insights-workspace.json
+
 /docs/training/
 /mcp-server/dist/
 /personas/node_modules/
