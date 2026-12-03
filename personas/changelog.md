@@ -5,6 +5,8 @@
 - Planner: Audit fixes — milestone and synthesis sections leave Operating Modes.
 - Planner: Rework handoff.
 - Planner: Reduction pass on Core Rules — restated rules merged or removed.
+- Persona Curator: Reduce mode names its trigger first and does not run on size alone.
+- Design Guide v3.12: A reduction pass names its trigger before it cuts.
 
 ## v3.41.0 - Milestone Planning and Pipeline Stage Repair
 

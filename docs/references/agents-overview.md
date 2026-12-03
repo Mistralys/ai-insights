@@ -290,7 +290,7 @@ Infers and documents the purpose, role, and dependencies of specific code module
 
 ---
 
-### Persona Curator (v1.17.1)
+### Persona Curator (v1.18.0)
 
 **Identity:** Agent Design Architect
 

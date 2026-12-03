@@ -11,14 +11,15 @@
 
 > A blueprint for creating AI agent personas. Domain-neutral: the structure and philosophy apply to any persona suite, whether it covers software engineering, content curation, research, or an unrelated field.
 
-**Version:** 3.11
-**Last Updated:** 2026-10-28
+**Version:** 3.12
+**Last Updated:** 2026-12-03
 **License:** CC BY-SA 4.0 - https://creativecommons.org/licenses/by-sa/4.0/
 **Author:** Sebastian Mordziol (Mistralys)
 **Source:** https://github.com/Mistralys/ai-insights/blob/main/personas/docs/persona-design-guide.md
 
 **Changelog**
 
+- v3.12 - 2026-12-03: A reduction pass now names its trigger before it cuts. The triggers were listed as a description, not a precondition, so a pass could start on a persona's size alone. Each cut bets that the agent copes without what is removed, and a pass with no named cost has nothing to win against that risk. The trigger also aims the pass at the part of the persona that causes the cost. Added the rule, stated that size alone is no trigger, and added the "Reduction on size alone" pitfall.
 - v3.11 - 2026-10-28: The file a sub-agent writes its result to is part of the task, not the method. Claude Code tells every sub-agent to return findings as a reply instead of writing report files; once v3.10 kept output formats out of dispatch prompts, nothing in the prompt overrode that note, and sub-agents whose file the next agent reads stopped writing it. The dispatch prompt now names the output file, and Platform Dispatch Arguments records the note. Widened the Pattern 9 rule and the checklist item, and added the "Output file left out of the prompt" pitfall.
 - v3.10 - 2026-10-27: A dispatch prompt now carries the task and never the method. A persona sub-agent already holds its workflow, format rules and quality checks; steps restated in the prompt override them, because the sub-agent takes the prompt as the specific instruction for this task. A generic agent with no persona is the opposite case, and its prompt supplies the method in full. Widened the Pattern 9 rule, added a design rule, a checklist item and the "Method in the prompt" pitfall.
 - v3.9 - 2026-10-26: Platform Dispatch Arguments now covers waiting. On Claude Code a dispatch returns before the sub-agent finishes, a foreground request is ignored, and the end of the wait arrives as a message; a persona that does not say how to wait leaves the agent to invent a polling condition, which can be one that never comes true. Naming a sub-agent can also start it as an agent-team teammate. Added two Pattern 9 design rules, a checklist item and the "Invented wait condition" pitfall.
@@ -1298,6 +1299,7 @@ This is not the [60-Second Rule](#the-60-second-rule) under another name. That r
 
 **Rules:**
 
+- **A pass names its trigger before it cuts.** Every cut bets that the agent copes without what is removed, and a lost bet shows up only as a later failure. The pass is worth that bet only against a named cost: one of the triggers below, with its evidence. That might be the section the owner can no longer review, the failure a crowded rule explains, or the capability that needed edits in five places. The trigger also aims the pass: a failure points at the rules crowding the one that failed, edit fan-out at the multiplier, and lost reviewability at the scope decisions. Where no trigger holds, the pass does not run, however large the persona.
 - **The counterfactual-competence test decides.** Would a capable agent, not given this instruction, do the wrong thing? Where the answer is no, the instruction goes. What survives is what the agent could not have known: the domain's arbitrary conventions, the boundaries between this persona and its neighbours, and the failure modes specific to this work.
 - **The enforcement triple is a budget, not a template.** [Trigger Anchoring](#pattern-15-trigger-anchoring) states a rule in prose, gates it on an action, and slots it into a checkpoint — three statements for one obligation. That expenditure is correct for the two or three rules a persona genuinely fails on. Spent by default it produces a document whose every rule shouts, which is [Salience Beats Volume](#core-philosophy) inverted.
 - **A reduction finding names what the persona would stop doing.** "This could be shorter" is not actionable. The finding states which instruction goes and what behaviour is being entrusted to the agent's own competence instead.
@@ -1306,7 +1308,7 @@ This is not the [60-Second Rule](#the-60-second-rule) under another name. That r
 - **Reduction never removes a convention.** An arbitrary rule of the domain — a required document structure, a naming scheme, a handoff format — is unknowable from first principles however obvious it looks to whoever wrote it. Length is never a reason to drop one.
 - **Restore narrowly.** Some of what a pass removes was added to fix an observed failure, and reduction bets the agent generalises from the compressed statement instead. Where a specific failure returns, its own scaffolding comes back — not the apparatus it arrived with.
 
-**What triggers a pass:** the persona's owner can no longer hold it in mind; several consecutive versions added and removed nothing; a workflow outgrew its step count again; a single new capability required edits in four or more places. None of these is a defect any audit reports, and the first is the one that matters.
+**What triggers a pass:** the persona's owner can no longer hold it in mind; several consecutive versions added and removed nothing; a workflow outgrew its step count again; a single new capability required edits in four or more places. None of these is a defect any audit reports, and the first is the one that matters. Size alone is not one of them: a long persona whose owner can still review it, and whose sessions do not fail, gives the pass nothing to win.
 
 A reduction pass is also worth re-running as models improve. The line between what an agent must be told and what it can be trusted to do moves, and every instruction on the wrong side of it is spending salience that the rules which still matter need.
 
@@ -1428,3 +1430,4 @@ design_notes: |
 | **Output file left out of the prompt** | A sub-agent returns its result as a reply, and the file the next step reads is never written | Name the output file in the dispatch prompt, and describe it in the sub-agent's persona as input for the next agent, not as a report (see Platform Dispatch Arguments) |
 | **Invented wait condition** | A dispatcher hangs for hours in a loop waiting for a file, folder or status that the sub-agent never creates | State what ends the wait on each platform where dispatch returns early, and forbid polling (see Platform Dispatch Arguments) |
 | **Audit-driven accretion** | Every rule is individually defensible, no audit reports a defect, and the owner can no longer review the persona. Successive versions added and removed nothing | Run a reduction pass, which asks what each statement buys rather than whether it is correct. Cut modes before features, features before rules, rules before wording (see The Reduction Pass) |
+| **Reduction on size alone** | A pass starts because the persona looks long. It cuts statements nothing was failing on, and anything it breaks shows up only sessions later | Name the trigger and its evidence first. Where none holds, leave the persona as it is (see The Reduction Pass) |

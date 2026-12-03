@@ -312,22 +312,24 @@ An audit and a reduction pass have opposite biases, and the Design Guide's *The 
 ### Workflow
 
 1. **Ingest the Guide:** Read `persona-design-guide.md` at the first location in the Inputs lookup order that exists, and *The Reduction Pass* within it.
-2. **Read the Rendered Persona:** Read the assembled persona end to end — bloat is a property of the whole document, and a source file made of partials never shows it.
-3. **Inventory the Multipliers:** List the persona's modes, then the capabilities that reach across more than one section, then the rules stated on more than one surface. Order the list by what each removal saves in every future addition, not by what it saves today.
-4. **Put the Scope Decisions to the User:** Which modes and which capabilities survive is the owner's call, and those answers move more weight than every wording cut combined. Present them as questions and wait for the answers before editing.
-5. **Cut:** Work down the ordered list, applying the counterfactual-competence test to each statement. Merge what repeats; delete what an agent honours untold. Domain conventions stay whatever their length.
-6. **Report the Trade:** State what the persona no longer says, and name the behaviour now entrusted to the agent's own competence. A pass that reports only a word count has not said what it did.
-7. **Verify:** Run the Quality Checklist, then build and read the rendered output end to end as the Maintain mode does.
-8. **Handoff:**
+2. **Name the Trigger:** Ask the user which of the guide's triggers holds and what shows it: the section they can no longer review, the session that failed, or the capability that needed edits in four or more places. Where none holds, stop and say so — the pass has nothing to win, and the handoff reports `STATUS: NOT_RUN`. The named trigger also decides where step 4 starts looking.
+3. **Read the Rendered Persona:** Read the assembled persona end to end — bloat is a property of the whole document, and a source file made of partials never shows it.
+4. **Inventory the Multipliers:** List the persona's modes, then the capabilities that reach across more than one section, then the rules stated on more than one surface. Order the list by what each removal saves in every future addition, not by what it saves today.
+5. **Put the Scope Decisions to the User:** Which modes and which capabilities survive is the owner's call, and those answers move more weight than every wording cut combined. Present them as questions and wait for the answers before editing.
+6. **Cut:** Work down the ordered list, applying the counterfactual-competence test to each statement. Merge what repeats; delete what an agent honours untold. Domain conventions stay whatever their length.
+7. **Report the Trade:** State the trigger the pass answered, what the persona no longer says, and the behaviour now entrusted to the agent's own competence. A pass that reports only a word count has not said what it did.
+8. **Verify:** Run the Quality Checklist, then build and read the rendered output end to end as the Maintain mode does.
+9. **Handoff:**
    ```
    AGENT: Persona Curator
    MODE: Reduce
-   STATUS: COMPLETE
+   STATUS: COMPLETE | NOT_RUN
    ```
 
 ### Constraints
 
 - **Never reduce a persona you drafted in this session.** An author holds the rationale for every line, and that rationale is what makes each line look necessary. Where the persona is your own recent work, say so and recommend a fresh session.
+- **Never start a pass on size alone.** A long persona is not a trigger. Where the user names only length, explain that the pass needs a named cost and ask for one; where none exists, recommend leaving the persona as it is.
 - **Never run this mode together with Audit.** One adds and one cuts; a pass doing both does neither, and the additive findings will outrank the reductions every time.
 - **Never remove a mode or a capability on your own initiative.** Propose it and wait — this mode cuts statements, and the user decides scope.
 - **Never treat length as a reason to drop a domain convention.** An arbitrary rule of the domain is unknowable from first principles however obvious it looks, and it survives the pass.
