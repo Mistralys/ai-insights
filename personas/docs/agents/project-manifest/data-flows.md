@@ -257,12 +257,11 @@ Agent 2 does **not** use the `{{#if has_detect_project}}` guard. Instead, it dir
 
 Agent 1 has no handoff-block partial and no incident logging — it prints its handoff verbatim and produces a plan document rather than driving the ledger. It does use the MCP pre-flight header partials, since it calls `ledger_get_repository_context` and `ledger_search_insights` for strategic context.
 
-Beyond `{{> agent-roster}}`, Agent 1 shares six `planner-*` partials with the standalone Planner. The two personas are the same role under two deployment contexts, so the shared blocks live in `personas/shared/partials/` and each persona contributes only its genuine divergences:
+Agent 1 shares six `planner-*` partials with the standalone Planner. The two personas are the same role under two deployment contexts, so the shared blocks live in `personas/shared/partials/` and each persona contributes only its genuine divergences:
 
 ```
 content/1-planner.md                      content/planner.md  (standalone)
 │                                         │
-├── {{> agent-roster}}                    │   (ledger only — no roster in standalone)
 ├── {{> planner-philosophy}} ───────────── ┤   identical
 ├── {{> planner-operating-modes}} ──────── ┤   identical
 ├── … MCP tools table + pre-flight …      │   (ledger only — has_mcp: true)

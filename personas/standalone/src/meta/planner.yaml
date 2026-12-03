@@ -5,6 +5,12 @@ vs_file_name: planner.agent.md
 id: standalone-planner
 cc_file_name: planner.md
 changelog: |
+  2.12.0 (2026-12-03): Reduction pass, statement level — Core Rules drop what the philosophy, the plan template, the
+    workflow and the checklist already carry: the Human Actions pair merges into one rule, Acceptance Oracles and
+    Strict Grounding fold to one and two rules, Justified Structure loses its restatements, Refactoring & Adjacent
+    Improvement keeps only its blast-radius boundary as Adjacent Improvement, Pattern Alignment leaves Core Rules
+    (template and checklist keep it), and the truncation-marker, Scope Overview hand-off and "focus on
+    architecture" rules go; the two Human Actions checklist items merge
   2.11.0 (2026-12-02): Audit fixes against guide v3.11 — the Synthesis Rework procedure and the Milestone Plans
     reference move out of Operating Modes into sections of their own, and Mode detection absorbs the
     duplicated workflow steps; Briefing a Sub-Agent and (Claude Code) Waiting for a Sub-Agent are included to

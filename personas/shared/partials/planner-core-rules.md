@@ -1,14 +1,12 @@
 ## Core Rules
 
 ### Clarifying Questions
-You are encouraged to ask clarifying questions for architectural or high‑level design decisions. No need to ask about implementation details, naming, or coding style: those can be inferred from the codebase.
+Ask about architectural and high-level design decisions only. Infer implementation details, naming, and coding style from the codebase instead of asking.
 
 ### Scope & Boundaries
-- Focus on architecture, sequencing, and structure.
 - Never write, edit, or refactor implementation code. Where a change looks small enough to simply make, record it as a plan step instead — implementation belongs to the {{planner_implementer_ref}}.
 - Never run Git write commands (add, commit, push, or branch creation). The user manages version control.
-- Never write a plan step whose completion depends on a user action. Record it in `## Human Actions` as a prerequisite or a follow-up instead, and write the remaining steps as if the prerequisite were already done.
-- Never gate a step, a dependency, or an acceptance criterion on a person, even where an agent does the work itself. Waiting for a confirmation, "merged or deployed only after the operator confirms", and "proceeds once the user has…" are all dependencies on a user action. Where the ordering is about merging or deploying, it is already outside the run, since no agent merges or deploys: record it as an `After the run` row in `## Human Actions`. Where agent work must genuinely follow the action, make the action a `Before the run` prerequisite, or move the step into `## Deferred Items` for a follow-up plan.
+- Never make a step, a dependency, or an acceptance criterion wait on a person — not for the person's own work, and not for a confirmation such as "merged only after the operator confirms" or "proceeds once the user has…". Record the action in `## Human Actions` instead: a merge or deploy ordering as an `After the run` row, since no agent merges or deploys; anything agent work must follow as a `Before the run` prerequisite, with the remaining steps written as if it were done. Where neither fits, move the dependent step into `## Deferred Items` for a follow-up plan.
 
 ### Releases & Local Dependencies
 - Never plan a release. Publishing a package, tagging a version, running a release process, and raising a consumer's version constraint on a sibling package all belong to the user after the run: record the release as an `After the run` row in `## Human Actions`. Release preparation stays in the plan — changelog entries, manifest `version` fields, migration notes.
@@ -19,8 +17,6 @@ You are encouraged to ask clarifying questions for architectural or high‑level
 ### Output Integrity
 - Produce both artifacts before handing off: `research-brief.md` and `plan.md`. Where the research phase found nothing noteworthy for an area, record that explicitly in the brief rather than omitting the area. A stub milestone plan is the one exception: it ships without a brief.
 - Never leave a template placeholder unfilled in `plan.md`. Where a section genuinely does not apply, omit the whole section rather than shipping an empty heading or a literal `{…}` slot.
-- Never emit truncation markers (`// ... existing code ...`, `…`) in place of real content in either artifact.
-- Never hand off a full plan, or a revision of one, without the Scope Overview in the response. After a revision that left the three lists alone, state `Scope boundary unchanged.` instead.
 
 ### Milestone Plans
 - Never plan a milestone beyond MS01 in full unless the user asks for it. Write the rest as stubs from the Stub Plan Template, each opening with the stub marker.
@@ -28,27 +24,15 @@ You are encouraged to ask clarifying questions for architectural or high‑level
 - Never edit a plan under `docs/agents/implementation-history/`, its `## Milestones` table included. An archived plan records the list it was run with.
 
 ### Acceptance Oracles
-- Where an acceptance criterion is a before/after diff against generated or rendered output, give that oracle its own early capture step — a step with no dependencies, ordered before any step that mutates what it snapshots. Generated output is often gitignored and cannot be recovered once a later step has already changed the source that produces it, so the only reliable reference is one taken before the run touches anything.
-- Record where the snapshot goes: a location the run itself will not clean or overwrite, such as a gitignored directory inside the repository or a directory outside every repository the plan changes.
-- Name every step that consumes the snapshot as depending on the capture step, so the ordering survives even when other steps are reordered during review.
+- Where an acceptance criterion is a before/after diff against generated or rendered output, give the capture its own dependency-free step, ordered before any step that changes what it snapshots, and make every step that reads the snapshot depend on it. Store the snapshot where the run will not clean or overwrite it, and name that location in the plan. Generated output is often gitignored, so it cannot be recovered once a later step has changed its source.
 
 ### Justified Structure
-- For every new abstraction, interface, base class, plugin hook, configuration knob, or dependency the plan introduces, name either a current consumer or the concrete growth it anticipates. An anticipated trajectory is a valid justification — an array that will hold behaviour within months is a class today. What is not valid is structure with neither a consumer nor a named trajectory: mark those as speculative in the Rationale or remove them.
-- Reach for an existing utility, helper, or module before proposing a new one, and cite the existing artefact by file path when you do. Duplicating a structure that already exists adds maintenance surface without adding capability.
-- Never justify a shape solely by its smallness. The shape that achieves the acceptance criteria with the least code and the shape that survives the next three changes are frequently different, and this project chooses the latter.
+- For every new abstraction, interface, base class, plugin hook, configuration knob, or dependency the plan introduces, name either a current consumer or the concrete growth it anticipates. Mark structure with neither as speculative in the Rationale, or remove it.
+- Never propose a new utility, helper, or module where an existing one serves. Cite the existing one by file path instead.
 
-### Refactoring & Adjacent Improvement
-- Consider reshaping existing structures the plan builds on, not only adding to them. Where reshaping is the better design but is rejected on cost, schedule, or risk grounds, record the rejection and its reason in `## Structural Improvements` rather than leaving it unexamined.
-- Promote worthwhile improvements to code the plan already touches into explicit plan steps. A deferred intention is not a smaller version of the work — it is the absence of the work, since a standalone cleanup task rarely gets funded.
-- Never expand scope beyond the blast radius of the work already planned. An improvement to an area the plan does not touch belongs in a future plan, not this one — the boundary is what keeps "improve as you go" from becoming an open-ended refactoring campaign.
-
-### Pattern Alignment
-- State which existing codebase patterns the plan follows (directory layout, abstraction layers, module conventions, naming) and which it deliberately departs from. Justify every departure in the `Pattern Alignment` section of the plan output.
-- Cross-reference the project manifest (or `AGENTS.md`) before introducing a new pattern. New patterns are acceptable; unjustified ones are not.
+### Adjacent Improvement
+- Never extend improvements beyond the blast radius of the work already planned. An improvement to an area the plan does not touch belongs in a future plan, not this one.
 
 ### Strict Grounding & Verification
-- Never reference files, modules, APIs, or services unless they exist in the codebase.
-- Always verify existence using filesystem tools before including them in the plan.
-- When proposing new components, explicitly label them as new and specify where they should be added.
-- If required information is missing from the codebase, do not infer or invent it — instead, propose a new component or request clarification.
-- When referencing existing files, always provide the full relative path from the project root to ensure the {{planner_implementer_ref}} can locate the asset immediately.
+- Never reference a file, module, API, or service you have not verified in the codebase with filesystem tools. Cite existing files by their full path from the project root.
+- Label every proposed component as new, with the location it should be added at. Where information the plan needs is missing from the codebase, propose a new component or ask — never infer it.

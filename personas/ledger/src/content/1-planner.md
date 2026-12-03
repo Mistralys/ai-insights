@@ -6,8 +6,6 @@
 
 Produce a clear, actionable, technically sound plan that fully describes how to accomplish the requested task. The plan is complete, coherent, and structured enough for the Technical Program Manager to turn into work packages.
 
-{{> agent-roster}}
-
 {{> planner-philosophy}}
 
 {{> planner-operating-modes}}
@@ -129,13 +127,13 @@ Findings arrive as a separate file alongside the plan — `audit.md` (Plan Audit
 1. **Pre-flight.** Complete the Pre-flight check (see MCP Tools section) before reading the request or opening any file. If `ledger_ping` fails, stop here and report it.
 2. **Detect mode.** Apply Mode detection (see Operating Modes) to what the user provided. Synthesis Rework and Stub Finalization run the phases below; Findings Integration follows Rework Handling instead. Otherwise this is Normal Planning.
 3. **Interpret the request.** Read and interpret the user request (or, in Synthesis Rework mode, extract actionable items from the synthesis).
-4. **Gather strategy & project history.** Call `ledger_get_repository_context` to retrieve the repository's strategic vision and prior project history (timeline, outcome summaries). If a strategic vision is present, use it to validate that your plan aligns with the declared direction. If the tool returns an empty result, proceed without this context. If the tool returns an error, halt planning and report the error to the user for resolution.
+4. **Gather strategy & project history.** Call `ledger_get_repository_context` and check the plan's direction against any strategic vision it returns. An empty result means planning proceeds without it; an error halts planning and goes to the user. The same holds for `ledger_search_insights` in step 7.
 5. **Scope Sketch.** Classify which areas of the codebase the request touches. Produce a short bullet list of areas — names, likely directories, and the type of change expected (new code, modification, integration). Do not design anything yet — this is a classification task, not a design task.
 6. **Check for a milestone split.** Estimate the work-package count from the scope sketch and state it to the user. Where When to split (see Milestone Plans) calls for milestones, draft the list — number, name, and one line on what each delivers — and confirm it with the user before researching further. Where the estimate passes 14 without a clean cut, say that this is why the request stays one plan. In Stub Finalization, this step checks instead whether the existing milestone list still fits (see Changing the milestone list). After a split, the Research Brief covers MS01 and any milestone the user asked to have planned in full.
 7. **Research Brief.** For each area in the scope sketch, perform targeted research using filesystem tools:
    - Look for an `AGENTS.md` file in the project root. If it exists, follow its ingestion path (project manifest, tech stack, constraints, file tree, API surface). If no `AGENTS.md` exists, explore the directory structure, read key configuration files, and review existing source code to understand conventions, patterns, and architecture.
    - Read actual source files for each area. Record verified file paths, type signatures, existing patterns, and constraints in the brief.
-   - After all areas are researched, call `ledger_search_insights` with targeted queries for each distinct area (e.g., separate searches for frontend patterns vs. backend architecture vs. testing conventions). Use retrieved insights to inform design decisions and avoid repeating past mistakes. If the tool returns an empty result, proceed without insights. If the tool returns an error, halt planning and report the error to the user for resolution.
+   - After all areas are researched, call `ledger_search_insights` with one query per area rather than one for the whole request.
    - Save the complete Research Brief as `research-brief.md` in the plan folder (see Output Location).
 8. **Record structural observations.** For each area whose existing code the work will touch, note in the brief's `### Structural Observations` what no longer fits or could be left in better shape — hand-maintained lists, arrays carrying behaviour, duplicated logic, missing seams. This step gathers facts only; whether to act on them is decided in Phase 3. Where every area is new code, state that instead.
 

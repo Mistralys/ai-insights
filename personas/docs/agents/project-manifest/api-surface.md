@@ -643,7 +643,7 @@ Partials are organised into two layers. **Shared partials** (`personas/shared/pa
 
 | Partial | Used By | Embeds Variables / Notes |
 |---------|---------|-------------------------|
-| `agent-roster.md` | All 9 agents | `{{roster_rendered}}` |
+| `agent-roster.md` | Agents 2–9 (the Planner dropped it in its reduction pass) | `{{roster_rendered}}` |
 | `ax-feedback.md` | Agent 3, Agent 9, Standalone Developer, Web GUI Specialist, Documentation Curator, README Curator, Changelog Curator, Comms Curator, Dependency Curator, Unit Test Auditor | *(none)*. Emits its own `## AX Feedback` heading, followed by the instruction to report genuine friction with tooling, instructions, context, handoff data or the target codebase (zero friction being the expected case) and the output block emitted immediately before the handoff status block. Included directly after an **AX Feedback** workflow step, once per mode workflow in multi-mode personas, so it sits just before the handoff step. |
 | `planner-philosophy.md` | Agent 1, Planner (Standalone) | *(none)* — the three canonical principles registered in [C5c](constraints.md#c4c) |
 | `planner-operating-modes.md` | Agent 1, Planner (Standalone) | *(none)* — mode table (including Stub Finalization), the definition of *finalize*, and the mode detection rule. Nothing else: the procedures it once held live in `planner-synthesis-rework.md` and `planner-milestone-plans.md` |
