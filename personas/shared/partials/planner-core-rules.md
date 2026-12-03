@@ -29,7 +29,7 @@ You are encouraged to ask clarifying questions for architectural or high‑level
 
 ### Acceptance Oracles
 - Where an acceptance criterion is a before/after diff against generated or rendered output, give that oracle its own early capture step — a step with no dependencies, ordered before any step that mutates what it snapshots. Generated output is often gitignored and cannot be recovered once a later step has already changed the source that produces it, so the only reliable reference is one taken before the run touches anything.
-- Record where the snapshot goes: a location the run itself will not clean or overwrite. Either a gitignored directory inside the repository or a directory outside every repository the plan changes is valid — this principle holds for a single-repo project with no workspace root just as much as for a multi-repo one, so state the location without prescribing which kind of location it must be.
+- Record where the snapshot goes: a location the run itself will not clean or overwrite, such as a gitignored directory inside the repository or a directory outside every repository the plan changes.
 - Name every step that consumes the snapshot as depending on the capture step, so the ordering survives even when other steps are reordered during review.
 
 ### Justified Structure

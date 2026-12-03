@@ -1,5 +1,9 @@
 # Personas Changelog
 
+## v3.42.0 - **WIP; UNRELEASED**
+
+- Planner: Audit fixes — milestone and synthesis sections leave Operating Modes; rework handoff.
+
 ## v3.41.0 - Milestone Planning and Pipeline Stage Repair
 
 **The Planner can now split large requests into milestones.** Project Manager, Ledger Bootstrapper

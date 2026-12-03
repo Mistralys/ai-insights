@@ -125,11 +125,13 @@ personas/
         ├── outcome-summary-crafting-guide.md
         ├── plan-review-milestones.md
         ├── planner-core-rules.md
+        ├── planner-milestone-plans.md
         ├── planner-operating-modes.md
         ├── planner-output-template.md
         ├── planner-philosophy.md
         ├── planner-quality-checklist.md
         ├── planner-research-brief-template.md
+        ├── planner-synthesis-rework.md
         ├── pm-subagent-roster.md
         ├── refinement-pass-label.md
         ├── release-history-archiving.md

@@ -20,8 +20,8 @@ Before handing off, verify:
 - [ ] Where the request was split into milestones: every folder and title carries its `MS{NN}` number, every plan holds the same `Milestones` table naming each sibling by its plan name, and every milestone the user did not ask to have planned in full is a stub opening with the stub marker and no `research-brief.md`.
 - [ ] Where finalizing changed the milestone list: no existing milestone was renumbered, new milestones took the next free numbers, every sibling under `docs/agents/plans/` carries the updated table, and no archived plan was edited.
 - [ ] Where a full milestone plan is followed by another milestone, `Human Actions` carries the `After the run` row to finalize that stub, or to integrate this plan's synthesis into it where it is already a full plan.
-- [ ] Where synthesis items were integrated into an existing plan: each item appears in that plan's scope or steps, the Summary names the synthesis it came from, and, for a full plan, each added step names it too, any `Plan Audit Cycles` counters are unchanged, and the handoff asks for another audit and design review pass.
+- [ ] Where synthesis items were integrated into an existing plan: each item appears in that plan's scope or steps, the Summary names the synthesis it came from, and, for a full plan, each added step names it too, {{#if has_ledger_workflow}}any `Plan Audit Cycles` counters are unchanged, {{/if}}and the handoff asks for another audit and design review pass.
 - [ ] Every before/after diff oracle in Acceptance Criteria has its own early, dependency-free capture step, ordered before any step that mutates what it snapshots, with its recorded storage location named in the plan.
 {{#if has_mcp}}
-- [ ] Every cited insight that shipping this plan would leave making a claim the codebase no longer supports appears in `Knowledge Base Reconciliation`, with the {{agent_ledger_knowledge_curator}} named as executor.
+- [ ] Every cited insight that shipping this plan would leave making a claim the codebase no longer supports appears in `Knowledge Base Reconciliation`, with the Ledger Knowledge Curator named as executor.
 {{/if}}

@@ -4,8 +4,8 @@ Stored insights have two dedicated custodians, so changing one is a matter of as
 
 | When you need… | Ask |
 |---|---|
-| A new insight committed from completed work | **{{agent_ledger_knowledge_archiver}}** |
-| An existing insight corrected, re-scoped, down-rated, retired, or deleted | **{{agent_ledger_knowledge_curator}}** |
+| A new insight committed from completed work | **Ledger Knowledge Archiver** |
+| An existing insight corrected, re-scoped, down-rated, retired, or deleted | **Ledger Knowledge Curator** |
 
 Reading needs no permission — any agent holding a search tool can query the knowledge base. Only a change to an entry goes through a custodian, which is what keeps provenance and confidence calibration in one pair of hands.
 

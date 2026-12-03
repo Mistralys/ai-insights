@@ -54,7 +54,7 @@ These agents manage the ledger workflow infrastructure: initializing projects, d
 ---
 ## Ledger Pipeline Personas (9-Stage Workflow)
 
-### Stage 1 — Planner (v2.16.0)
+### Stage 1 — Planner (v2.17.0)
 
 **Identity:** Chief Product Officer (CPO)
 
@@ -335,13 +335,13 @@ Orchestrate iterative plan refinement: architectural review, finding integration
 
 ---
 
-### Planner — Standalone (v2.10.0)
+### Planner — Standalone (v2.11.0)
 
 **Identity:** Chief Product Officer (CPO)
 
 Produce clear, actionable, technically sound plans from feature requests or task descriptions.
 
-- **Modes:** Normal Planning, Synthesis Rework, Findings Integration
+- **Modes:** Normal Planning, Stub Finalization, Synthesis Rework, Findings Integration
 - **Use When:** Creating a plan outside the ledger workflow, or reworking a plan based on synthesis feedback
 
 ---

@@ -5,6 +5,12 @@ vs_file_name: planner.agent.md
 id: standalone-planner
 cc_file_name: planner.md
 changelog: |
+  2.11.0 (2026-12-02): Audit fixes against guide v3.11 — the Synthesis Rework procedure and the Milestone Plans
+    reference move out of Operating Modes into sections of their own, and Mode detection absorbs the
+    duplicated workflow steps; Briefing a Sub-Agent and (Claude Code) Waiting for a Sub-Agent are included to
+    govern the Task grant; the Outputs list now points to the templates instead of copying them; Rework
+    Handling ends with its own `STATUS: REVISED` handoff; agents are named in plain text in prose. The ledger-only
+    Plan Audit Cycles references are now gated out.
   2.10.0 (2026-12-02): Scope Overview — after first writing a full plan, and after any revision that changes
     what it leaves out, the Planner lists every Out of Scope entry, Deferred Items row and rejected Structural
     Improvements row in one numbered table in its response, so the user can pull items into scope before the
@@ -93,5 +99,6 @@ identity: "Chief Product Officer (CPO)"
 use_when: "Creating a plan outside the ledger workflow, or reworking a plan based on synthesis feedback"
 modes: |
   Normal Planning
+  Stub Finalization
   Synthesis Rework
   Findings Integration

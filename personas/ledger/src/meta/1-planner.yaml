@@ -7,6 +7,12 @@ id: ledger-1-planner
 cc_file_name: 1-planner.md
 da_file_name: 1-planner.md
 changelog: |
+  2.17.0 (2026-12-02): Audit fixes against guide v3.11 — the Synthesis Rework procedure and the Milestone Plans
+    reference move out of Operating Modes into sections of their own, and Mode detection absorbs the
+    duplicated workflow steps; Briefing a Sub-Agent and (Claude Code) Waiting for a Sub-Agent are included to
+    govern the Task grant; the Outputs list now points to the templates instead of copying them; Rework
+    Handling ends with its own `STATUS: REVISED` handoff; agents are named in plain text in prose. Inputs now
+    list the refinement pass label.
   2.16.0 (2026-12-02): Scope Overview — after first writing a full plan, and after any revision that changes
     what it leaves out, the Planner lists every Out of Scope entry, Deferred Items row and rejected Structural
     Improvements row in one numbered table in its response, so the user can pull items into scope before the
@@ -154,5 +160,6 @@ key_behavior: |
   Researches the codebase before planning; produces plans that are implementation-ready without guesswork
 modes: |
   Normal Planning
+  Stub Finalization
   Synthesis Rework
   Findings Integration
