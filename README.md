@@ -1,6 +1,6 @@
 # AI Insights
 
-AI coding agents forget everything between chat sessions. AI Insights fixes that — it gives agents persistent memory, defined roles, and a repeatable pipeline so complex projects survive across sessions without losing context.
+A toolkit for designing and curating AI agent personas, coordinating knowledgebase-backed coding workflows, and turning experience into practical training, presentations, and reusable insights.
 
 > Built for Windows, Linux & MacOS.
 
@@ -55,9 +55,9 @@ Run the entire pipeline from the command line — no IDE required. Built on **La
 
 ## Requirements
 
-- **Node.js** >= 18
+- **Node.js** >= 26 (see `.nvmrc`)
 - **Python 3.11+** (only for the orchestrator)
-- **Node.js** >= 20 for the browser tool (Playwright CLI, installed locally by the setup wizard and exposed as `ai-insights-browser`)
+- **Node.js** >= 26 also covers the browser tool (Playwright CLI, installed locally by the setup wizard and exposed as `ai-insights-browser`)
 
 ---
 

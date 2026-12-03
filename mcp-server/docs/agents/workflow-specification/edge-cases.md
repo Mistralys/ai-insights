@@ -235,9 +235,9 @@ Both `BLOCKED → IN_PROGRESS` and `BLOCKED → READY` automatically clear the `
   - `hasDownstreamFail` (§11.3): filters out auto-cancelled pipelines
   - `isMostRecentPipelineFail` (§14.7): filters out auto-cancelled pipelines
   - `hasNewUpstreamPassSince` (§14.6): filters out auto-cancelled pipelines from downstream history
-  - Rework detection in `startPipeline` (§11.1): uses filtered `effectiveSamePipelines` that excludes auto-cancelled
+  - Rework detection in `startPipeline` and `ledger_begin_work` (§11.1): uses filtered `effectiveSamePipelines` that excludes auto-cancelled
   - Re-validation guard in `startPipeline` (§11.1): uses filtered `effectiveSamePipelines` for the temporal baseline, ensuring auto-cancelled pipelines do not shift the comparison timestamp
-  - Prerequisite check in `startPipeline` (§11.1, §8.2): filters out auto-cancelled pipelines; a WP with `[impl PASS, impl FAIL(auto_cancelled)]` correctly allows QA to start — the auto-cancelled FAIL does not mask the genuine PASS
+  - Prerequisite check in `startPipeline` and `ledger_begin_work` (§11.1, §8.2): filters out auto-cancelled pipelines; a WP with `[impl PASS, impl FAIL(auto_cancelled)]` correctly allows QA to start — the auto-cancelled FAIL does not mask the genuine PASS
 - This prevents external interruptions (dependency reopening, manual blocking) from consuming the per-pipeline rework budget (§16.2) intended for quality failures
 - The `auto_cancelled` field is `false` or absent for all pipelines created by normal `startPipeline` flow; it is only set to `true` by system automation
 
@@ -481,7 +481,7 @@ The auto-unblock function (`propagateDependencyUnblock` §15.4) uses a different
 - When `active_pipeline_stages` is `null` or absent, all dynamic functions (`resolvePrerequisite`, `resolveNextAgent`, `resolveFailAgent`, `getUpstreamTypes`, `getDownstreamTypes`, `firstActiveStage`, `lastActiveStage`) fall back to the default stages — equivalent to the static routing of v1.x
 - Stages only become active when explicitly included in the WP's `active_pipeline_stages` at creation time
 - Pipeline agents filter their recommendation and handoff logic to only consider WPs where their owned stage is in `active_pipeline_stages`. WPs without their stage are invisible to these agents
-- **No mid-flight stage addition:** `active_pipeline_stages` is set at WP creation and cannot be modified thereafter. If the PM discovers mid-project that a WP needs additional stages, the PM must cancel and recreate the WP with the correct stages (losing pipeline history), or manually route work via project comments and PM overrides. This limitation is consistent with the immutable-dependencies design (§15.2) and keeps the pipeline routing deterministic throughout a WP's lifecycle
+- **Mid-flight stage adjustment (since spec v2.9.0):** `active_pipeline_stages` is set at WP creation but is no longer permanently fixed — it is PM-mutable through exactly one gated operation, `ledger_update_pipeline_stages` (§12.3c), rather than a general unlock. If the PM discovers mid-project that a WP needs additional stages (or needs a never-run stage removed), the PM calls that operation instead of cancelling and recreating the WP. See [§21.75](#2175-mid-flight-pipeline-stage-adjustment) for the full guard sequence, the reopen-then-restage recovery for a COMPLETE WP, and the downstream replay this enables
 - **Mixed-stage projects:** A single project may contain WPs with different `active_pipeline_stages` configurations. For example, security-critical WPs may include all 6 stages while documentation-only WPs use `["documentation"]`. Each WP's routing is independent — the pipeline ordering is per-WP, not per-project
 - **Legacy chains (pre-v2.6.0):** Since spec v2.6.0, [§9b.2 Rule 5](operations.md#9b2-active-pipeline-stages-validation) rejects any new chain whose verifier stage lacks an active fix stage at or before it. WPs created before v2.6.0 that already hold such a chain are not migrated and are not re-validated on read — they keep routing exactly as described in §21.63/§21.66/§21.67. See [§21.72](#2172-unfixable-verifier-chain-rejection)
 
@@ -630,7 +630,7 @@ Any `active_pipeline_stages` composition where a non-`implementation` stage is *
 - **Documentation P4:** The self-rework guard at P4 uses an OR-exit pattern — `docPrerequisite === null || !hasNewUpstreamPassSince(...)` — gated behind `isMostRecentPipelineFail("documentation")`. When `null`, the OR short-circuits to `true`, making the outer condition reduce to "latest pipeline is FAIL → self-rework." This is safe because the guard only fires on FAIL (triggering REWORK, not RUN), so no loop can occur. The null case appears in an OR-exit guard on the self-rework block, not a ternary that collapses to `true` for re-engagement.
 - **Release Engineer P4:** Same OR-exit guard structure as Documentation P4 — `releasePrerequisite === null || !hasNewUpstreamPassSince(...)` gated behind `isMostRecentPipelineFail("release-engineering")`. Immune for the same reason: when `null`, the OR short-circuits into the self-rework path (REWORK, not RUN), so no loop can form. The null-collapsing issue affects Release Engineer only at P5 (re-engagement after upstream rework), not P4 (self-rework after own FAIL).
 
-**Related sections:** [§8.1.1](pipeline-routing.md#811-dynamic-prerequisite-resolution) (`resolvePrerequisite` returns `null` for first active stage), [§14.3](recommendations.md#143-qa-action-logic) P4 null-prerequisite guard (QA), [§14.4](recommendations.md#144-reviewer-action-logic) P4 null-prerequisite guard (Reviewer), [§14.5b](recommendations.md#145b-security-auditor-action-logic) P4 null-prerequisite guard (Security Auditor), [§14.5c](recommendations.md#145c-release-engineer-action-logic) P5 null-prerequisite guard (Release Engineer), [§21.63](#2163-fail-routing-fallback-semantics) (FAIL routing fallback for first-active-stage compositions), [§21.67](#2167-first-active-stage-self-rework-deadlock) (WAIT_FOR_REWORK deadlock when FAIL routes to self)
+**Related sections:** [§8.1.1](pipeline-routing.md#811-dynamic-prerequisite-resolution) (`resolvePrerequisite` returns `null` for first active stage), [§14.3](recommendations.md#143-qa-action-logic) P4 null-prerequisite guard (QA), [§14.4](recommendations.md#144-reviewer-action-logic) P4 null-prerequisite guard (Reviewer), [§14.5b](recommendations.md#145b-security-auditor-action-logic) P4 null-prerequisite guard (Security Auditor), [§14.5c](recommendations.md#145c-release-engineer-action-logic) P5 null-prerequisite guard (Release Engineer), [§21.63](#2163-fail-routing-fallback-semantics-legacy-chains-only--see-2172) (FAIL routing fallback for first-active-stage compositions), [§21.67](#2167-first-active-stage-self-rework-deadlock-legacy-chains-only--see-2172) (WAIT_FOR_REWORK deadlock when FAIL routes to self)
 
 ### 21.67 First-Active-Stage Self-Rework Deadlock (legacy chains only — see §21.72)
 
@@ -685,7 +685,7 @@ When the FAIL routing resolves to a different agent (the normal case), P4b does 
 
 **Interaction with §21.66:** This fix is complementary. §21.66 prevents the infinite re-engagement loop (`null → false`). §21.67 prevents the resulting deadlock when the agent should self-rework but the recommendation engine tells it to wait. Both fixes are required for correct behavior of first-active-stage compositions.
 
-**Related sections:** [§9.3.1](pipeline-routing.md#931-fail-routing-fallback) (`resolveFailAgent` fallback), [§14.3](recommendations.md#143-qa-action-logic) (QA action priorities), [§14.4](recommendations.md#144-reviewer-action-logic) (Reviewer action priorities), [§14.5b](recommendations.md#145b-security-auditor-action-logic) (Security Auditor action priorities), [§21.63](#2163-fail-routing-fallback-semantics) (FAIL routing fallback examples), [§21.66](#2166-first-active-stage-re-engagement-loop) (re-engagement loop fix)
+**Related sections:** [§9.3.1](pipeline-routing.md#931-fail-routing-fallback) (`resolveFailAgent` fallback), [§14.3](recommendations.md#143-qa-action-logic) (QA action priorities), [§14.4](recommendations.md#144-reviewer-action-logic) (Reviewer action priorities), [§14.5b](recommendations.md#145b-security-auditor-action-logic) (Security Auditor action priorities), [§21.63](#2163-fail-routing-fallback-semantics-legacy-chains-only--see-2172) (FAIL routing fallback examples), [§21.66](#2166-first-active-stage-re-engagement-loop-legacy-chains-only--see-2172) (re-engagement loop fix)
 
 ### 21.68 Orphaned Pipeline Recovery (Agent Crash Between begin_work and complete_pipeline)
 
@@ -802,7 +802,7 @@ before them. Add "implementation" ahead of qa, or remove the verifier stage(s) f
 
 #### Legacy-WP treatment
 
-Rule 5 is enforced only at the moment `active_pipeline_stages` is set. Stored chains are **never re-validated on read**, and there is **no migration** of existing WPs. A WP created before v2.6.0 that already holds a chain like `["qa", "code-review"]` keeps routing exactly as it did before this rule existed — through the `resolveFailAgent` fallback (§9.3.1, now documented as legacy-only), the `null → false` re-engagement guard (§21.66, now marked legacy-only), and the P4b self-rework fallback (§21.67, now marked legacy-only). None of those mechanisms are removed or altered by this rule; they remain load-bearing for every pre-v2.6.0 WP that has not been recreated with a valid chain.
+Rule 5 is enforced only at the moment `active_pipeline_stages` is set. Stored chains are **never re-validated on read**, and there is **no migration** of existing WPs. A WP created before v2.6.0 that already holds a chain like `["qa", "code-review"]` keeps routing exactly as it did before this rule existed — through the `resolveFailAgent` fallback (§9.3.1, now documented as legacy-only), the `null → false` re-engagement guard (§21.66, now marked legacy-only), and the P4b self-rework fallback (§21.67, now marked legacy-only). None of those mechanisms are removed or altered by this rule; they remain load-bearing for every pre-v2.6.0 WP that has not been recreated with a valid chain. The `MAX_REWORK_COUNT` bound on such a self-loop is reached through a refused, persisted start — see [§21.74](#2174-rework-limit-reached-through-a-refused-start).
 
 #### Scope of enforcement
 
@@ -818,3 +818,56 @@ Rule 5 applies to **every operation that sets `active_pipeline_stages`**, not on
 - **Example:** A Developer calls `completePipeline` with `acceptance_criteria_updates: [{ criterion: "All unit tests pass — no regressions", met: true }]`, but the WP's actual criterion text reads `"All unit tests pass, no regressions"` (comma, not em dash). The exact match fails, a new criterion is appended verbatim, `appended_criteria` lists the Developer's text, and a project comment flags the mismatch for the PM to reconcile
 - This closes the gap left by the otherwise-silent append: previously, a caller had no signal distinguishing an intentional new criterion from an accidental typographic near-miss on an existing one
 - **Related:** [§12.3](operations.md#123-acceptance-criteria-merge-semantics) (merge semantics and the `appended_criteria` response field), [§9b.3](operations.md#9b3-artifact-declaration-expectation) (the sibling artifact-declaration signal, following the same "keep the rule, surface the signal" shape)
+
+### 21.74 Rework Limit Reached Through a Refused Start
+
+**Introduced:** spec v2.8.0, [§11.1](operations.md#111-algorithm) (circuit breaker), [§16.3](dependencies-and-rework.md#163-circuit-breaker), [§16.3c](dependencies-and-rework.md#163c-circuit-breaker-escalation-for-automated-orchestrators)
+
+- **The former unreachable limit:** The rework counter increments inside `startPipeline`, and the circuit breaker errors on the start that makes it reach `MAX_REWORK_COUNT`. Before v2.8.0 the errored call wrote nothing, so the stored counter never exceeded `MAX_REWORK_COUNT - 1`. Every recommendation keyed on `rework_counts[*] >= MAX_REWORK_COUNT` (`BLOCK_FOR_REWORK_LIMIT`, `REVIEW_REWORK_LIMIT`, the §21.53 upstream propagation) was therefore unreachable, and a headless run (§16.3c) looped on refused starts without ever seeing the limit
+- **Persisted counter and idempotence:** When the incremented count reaches the maximum from below, the refused start persists `rework_counts` (no pipeline is created) and still returns the error. When the stored count is already at or above the maximum, the call writes nothing, so repeated refused starts neither inflate the counter nor touch `last_updated`
+- **Claim persistence for READY WPs:** `ledger_begin_work` on a READY WP claims first and then applies the guard chain. If the circuit breaker trips, the claim (READY → IN_PROGRESS, assignment) is persisted together with the counter, so the WP is left IN_PROGRESS with no pipeline rather than rolled back to READY. The PM recommendation `REVIEW_REWORK_LIMIT` (§14.1.2) then applies to it
+- **Rework capacity is unchanged:** The threshold comparison is untouched; `MAX_REWORK_COUNT - 1` reworks run and the `MAX`-th start is the refused one. Only the persistence of that final increment is new
+- **Headless resolution:** Once the limit is observable, an automated orchestrator resolves it per §16.3c: the supervisor cancels the WP itself with `agent_role: "Project Manager"`, logs the type and count, makes a best-effort project comment for Synthesis, and re-queries the PM action in the same routing pass. The PM node is not dispatched
+- **Legacy verifier-only chains:** A pre-v2.6.0 WP whose chain has no fixer stage (§21.72, e.g. `["qa", "code-review"]`) self-loops through the `resolveFailAgent` fallback. That loop is bounded by `MAX_REWORK_COUNT` only because the final refused start is now persisted; before this rule the bound was not actually reachable
+- **Related:** [§11.1](operations.md#111-algorithm), [§16.3](dependencies-and-rework.md#163-circuit-breaker), [§16.3c](dependencies-and-rework.md#163c-circuit-breaker-escalation-for-automated-orchestrators), [§14.1.2](recommendations.md#1412-project-manager-action-logic), [§21.27](#2127-auto-cancelled-pipelines), [§21.53](#2153-upstream-circuit-breaker-propagation), [§21.72](#2172-unfixable-verifier-chain-rejection)
+
+### 21.75 Mid-Flight Pipeline Stage Adjustment
+
+**Introduced:** spec v2.9.0, [§12.3c](operations.md#123c-updatepipelinestages) (`ledger_update_pipeline_stages`)
+
+#### The defect this closes
+
+Before v2.9.0, `active_pipeline_stages` was write-once: set by `createWorkPackage` with no later write path. A work package registered with the wrong stage list (for example, a security-sensitive WP missing `security-audit`) stayed wrong for its whole lifetime — `startPipeline` hard-rejects any stage not in the active list, so the missing verification never ran. The only documented remedy was cancel-and-recreate, which orphans every WP that depends on the recreated ID. `ledger_update_pipeline_stages` (§12.3c) replaces the whole list in place, under seven ordered guards, closing the gap without a new WP ID.
+
+#### Reopen-then-restage sequence for a COMPLETE WP
+
+A COMPLETE WP cannot be re-staged directly — guard 4 (§12.3c) rejects it. Recovery is a deliberate two-call sequence:
+
+1. `ledger_update_work_package_status` (COMPLETE → IN_PROGRESS, `agent: "Project Manager"`) reopens the WP. This is the existing reopen path (§6.2, §21.44, §21.48): `revision += 1`, `rework_counts` reset to empty, `synthesis_generated` / `synthesis_generated_at` cleared, `pending_work_packages += 1`, and a cascade reblock of direct dependents.
+2. `ledger_update_pipeline_stages` (`agent_role: "Project Manager"`) replaces the stage list on the now-IN_PROGRESS WP.
+
+**Reordered guard evaluation.** §12.3c evaluates guard 3 (not `CANCELLED`) before guard 4 (not `COMPLETE`), and guard 4 before the running-pipeline guard (5) and the removal guard (6). This ordering means a PM who targets a COMPLETE WP always receives the actionable "reopen first" message — naming `ledger_update_work_package_status` explicitly — even when the requested list would also fail the removal guard. The less-actionable removal rejection is never surfaced first when both conditions apply.
+
+#### Downstream replay after inserting a stage
+
+Inserting a stage ahead of previously-passed stages does not require manually re-running them. Once the new stage is active and reaches PASS, the existing routing engine replays everything downstream of it unaided, using the standard newer-upstream-PASS checks (§14.6, §11.1.1) rather than any special-cased logic:
+
+- Example: a 4-stage WP (`implementation`, `qa`, `code-review`, `documentation`, all PASS) is reopened and re-staged to insert `security-audit` between `qa` and `code-review`. The Security Auditor handoff's "first-run" branch (`RUN_SECURITY_AUDIT`, [§14.1.2](recommendations.md#1412-project-manager-action-logic)) fires on the strength of the existing `qa` PASS and the absence of any prior `security-audit` pipeline — it does not consult `assigned_to`.
+- A PASS on the newly-inserted stage then re-engages `code-review` (its `last_updated` now post-dates the upstream PASS), then `documentation` behind it, through the same mechanism.
+- The terminal-stage auto-finalize (§6.2.1) returns the WP to COMPLETE once the last active stage PASSes again.
+
+#### Bookkeeping recomputed automatically
+
+- **`passed_stages` / `progress_pct`:** `updateWorkPackageWithSync` (the shared write path behind every multi-field WP mutation) recomputes the root summary's `passed_stages` from the **new** stage list and re-syncs `.meta.json` `progress_pct` in the same write. §12.3c does not compute either value itself.
+- **No `rework_counts` initialisation for a newly added stage:** `rework_counts` is keyed by pipeline type and starts every type at an implicit zero. A stage added to the chain needs no explicit counter entry — its first start simply has nothing to count yet.
+- **`assigned_to` nulling on removal:** If the stage being removed is the one `wp.assigned_to`'s role currently owns (via the `PIPELINE_AGENT_MAP` reverse lookup), §12.3c nulls `wp.assigned_to` and the matching root-summary field in the same write. Without this, the WP would keep an `assigned_to` value that names no active stage — invisible to every role's `ledger_get_next_action` handler, since each handler gates on both stage membership and `assigned_to == role`. This mirrors the existing precedent at `reopenCancelledWp` and the IN_PROGRESS → READY transition (§21.48).
+
+#### Rework-counter interaction (§21.74)
+
+`ledger_update_pipeline_stages` never modifies `rework_counts`. A COMPLETE WP's counters are already cleared by the reopen in step 1 above, so the reopen-then-restage recovery path starts clean. A WP that is stuck **at** the rework limit is different: since v2.8.0 ([§21.74](#2174-rework-limit-reached-through-a-refused-start)) a refused start persists the tripped counter, so re-staging such a WP does not unstick it — the counter stays at `MAX_REWORK_COUNT` for the type that tripped it regardless of what the stage list now contains. The PM must call `ledger_reset_rework_count` for that type as a separate, deliberate step. Where the response from `ledger_update_pipeline_stages` observes a counter at or above the limit, it names `ledger_reset_rework_count` in its next-step guidance.
+
+#### Legacy verifier-only chains
+
+Re-staging can add `implementation` to a pre-v2.6.0 chain that has none (§21.72), and the resulting chain passes [§9b.2 Rule 5](operations.md#9b2-active-pipeline-stages-validation) — Rule 5 only requires that a fixer stage be active, not that it have real authoring work. Per [§21.67](#2167-first-active-stage-self-rework-deadlock-legacy-chains-only--see-2172), adding `implementation` alone is not a remedy for a decomposition defect: a Developer stage with nothing to author passes on nothing, and the failing check still has nobody to meaningfully fix it. Re-staging is the right tool only where the work package has real authoring work for the newly active stage; otherwise cancel-and-recreate (§21.72) remains the correct recovery.
+
+**Related:** [§12.3c](operations.md#123c-updatepipelinestages) (guards, dual-document write, response shape), [§9b.2](operations.md#9b2-active-pipeline-stages-validation) (validation rules, which this operation reuses unchanged), [§21.44](#2144-rework-count-reset-on-wp-reopen) / [§21.48](#2148-consolidated-reopen-workflow-guidance) (reopen bookkeeping), [§21.67](#2167-first-active-stage-self-rework-deadlock-legacy-chains-only--see-2172) / [§21.72](#2172-unfixable-verifier-chain-rejection) (legacy verifier-only chains), [§21.74](#2174-rework-limit-reached-through-a-refused-start) (persisted rework counters)

@@ -1,5 +1,34 @@
 # Project Ledger MCP Server - Changelog
 
+## v2.14.0 - Pipeline Stage Correction, Derived Tool Registry and Completed Help (Breaking-XS)
+
+**A work package's stage list can now be corrected in place by the Project Manager.** Every
+registered tool now has complete help documentation, and a gap that let three tools skip schema
+validation is closed. A start refused by the rework limit now leaves a record, so a headless run
+can act on it.
+
+- Tools: Added a PM-only tool to correct a work package's stage list, guarding completed work.
+- Tools: A start refused by the rework limit now persists the counter that tripped it.
+- Tools: The Project Manager review payload names the limited stage and its rework count.
+- Tools: Derived tool registry replaces the hand-maintained list, closing a schema-validation gap.
+- Tools: Completed help documentation for four previously undocumented tools.
+- Tools: Starting work now ignores auto-cancelled prerequisite runs, like starting a pipeline.
+- Tools: All PM-only admin tools now reject other callers before any I/O.
+- Security: Upgraded zod to v4, fixing a memory exhaustion advisory.
+- Runtime: Node.js 26 is now the minimum version.
+- Runtime: Upgraded Vitest to 5.1, closing its dependency advisories.
+- GUI: Repository API validation errors now name the failing field.
+- Tests: Added suites that fail when a tool lacks help or schema coverage.
+- Tests: Added parity and PM-guard coverage for the start tools and PM-only tools.
+- Docs: Workflow specification describes the new tool and rework-limit handling.
+- Docs: Workflow specification: repaired 15 broken cross-references.
+- Docs: Manifest, agent guide and testing guidance updated for the new tool, registry and zod 4.
+
+### Breaking Changes
+
+Node.js 26 is now the minimum version (`engines.node >=26`). Upgrade your local Node.js; no code
+changes are needed.
+
 ## v2.13.0 - Task Tools and Name Mapping Tolerance
 
 **Agents can now add, find, update and delete tasks through six new MCP tools.**

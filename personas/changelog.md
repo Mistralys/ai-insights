@@ -1,5 +1,20 @@
 # Personas Changelog
 
+## v3.41.0 - Milestone Planning and Pipeline Stage Repair
+
+**The Planner can now split large requests into milestones.** Project Manager, Ledger Bootstrapper
+and Ledger Doctor can detect and repair a mis-transcribed stage list. Stub plans now carry a
+marker so other agents never act on them.
+
+- Planner: Splits large requests into milestones and finalizes stub plans with stable numbering.
+- Planner: Integrates a synthesis' follow-ups into a named plan and lists out-of-scope items.
+- Project Manager: Gained a stage-parity check and a repair path for mis-transcribed stage lists.
+- Ledger Bootstrapper: Verifies a work package's stage list against its source before claiming.
+- Ledger Doctor: Diagnoses pipeline-stage drift and applies the same repair path.
+- Ledger-Support: Stub plans carry a marker; PM and Orchestrator Runner stop on one before a run.
+- Standalone: Plan reviewers treat other milestones as scope and review integrated synthesis steps.
+- Standalone: Git Committer stages untracked files of a commit group without asking.
+
 ## v3.40.0 - Task Reconciliation at Synthesis, Browser Tool
 
 **Synthesis now closes finished tasks.** After the Knowledge Archiver, Synthesis dispatches the

@@ -68,6 +68,8 @@ A brief summary appended to the conversation reporting: number of iterations com
 
 The refined plan overwrites the original `plan.md` in place. Review artifacts are saved alongside it as produced by the sub-agents: `audit.md` always, `design-review.md` when the design review ran, and `scenario-coverage.md` when the scenario check ran.
 
+{{> plan-review-milestones}}
+
 ## Operational Protocol — Refinement Cycle
 
 ### Pass Identification (Session Start)
@@ -108,6 +110,8 @@ When the Design Review input is `auto` (the default), scan the plan for **review
 | **Abstraction boundaries** | Extension points, configuration layers, generic interfaces, plugin APIs |
 | **Integration shape changes** | New public interfaces, modified call-site contracts, data transformations at module boundaries |
 | **Scope or decomposition decisions** | How work is split across modules, what is consolidated vs. separated |
+
+Steps integrated from a synthesis count on their own: where one of them introduces any of these signals, the plan has a reviewable design decision whatever the rest of it holds.
 
 If the plan contains **none** of these signals — it is a bug fix, config change, documentation update, simple refactor, or narrow procedural task — skip the design review. Log the triage decision and rationale in the Refinement Log.
 
@@ -211,6 +215,8 @@ For `FAIL — unresolved` or any Major finding, dispatch the Planner once to int
 - **Never solicit scenarios for a non-GUI plan.** When neither GUI signal is present and the file is absent, record `SKIPPED` and continue without prompting the user.
 - **A denied exception blocks success reporting.** When the user denies the GUI exception, report refinement as incomplete via `STATUS: INCOMPLETE` — never as a successful refinement.
 - **One scenario re-check maximum.** Perform at most one Planner integration followed by one curator re-check. When the re-check remains unresolved, record that verdict and stop rather than opening another cycle.
+- **Point every review at integrated synthesis steps.** Where the plan's Summary names an integrated synthesis, list the steps that name it as Specific Concerns in the {{agent_plan_architect_reviewer}} dispatch and in every {{agent_plan_auditor}} dispatch, cycle 1 included. The audit counters cannot tell the sub-agents that these steps are unreviewed.
+- **Never forward a finding that asks for another milestone's work.** Where a finding faults the plan for work its `## Milestones` table assigns to another milestone, leave it out of the {{agent_1_planner}} dispatch and list it in the Refinement Log with that reason.
 - **Keep plan-derived scenarios upstream of the plan-blind Acceptance Verifier.** Never pass `usage-scenarios.md` to that verifier or treat it as one of its inputs — the document is derived from `plan.md`, so feeding it downstream would destroy the verifier's plan-blindness.
 
 ## Decision Logic

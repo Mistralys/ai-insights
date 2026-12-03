@@ -69,9 +69,9 @@ async function main(): Promise<void> {
     );
   }
 
-  // Register every tool module listed in TOOL_MODULES (src/tools/registry.ts)
-  // and capture the registered tool names for the startup log below. There
-  // is no hand-maintained list to keep in sync anymore — see registry.ts.
+  // Register tools. The registered tool names are recorded in registration
+  // order so the startup log below can be derived from them directly —
+  // there is no separate list to keep in sync.
   const registeredToolNames = registerAllTools(server);
 
   // Connect to STDIO transport
@@ -143,8 +143,8 @@ async function main(): Promise<void> {
   startConfigWatcher(configPath);
   process.stderr.write(`[config] Watching ${configPath}\n`);
 
-  // Derived from the names registerAllTools() actually registered above —
-  // this log can no longer drift from the real tool set.
+  // Derived directly from the names registerAllTools() recorded above —
+  // no separate list to keep in sync when a tool is added or removed.
   console.error(
     `[project-ledger-mcp] Registered tools: ${registeredToolNames.join(', ')}`
   );

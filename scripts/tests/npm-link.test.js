@@ -16,7 +16,7 @@ import fs   from 'fs';
 import os   from 'os';
 import path from 'path';
 
-import { getPackageName, isCliLinked, linkCli } from '../lib/npm-link.js';
+import { getPackageName, isCliLinked, linkCli, ensureBinExecutable } from '../lib/npm-link.js';
 import { SUBPROCESS_TEST_TIMEOUT_MS } from './helpers/timeouts.js';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -120,3 +120,20 @@ describe('linkCli()', () => {
     }
   });
 }, SUBPROCESS_TEST_TIMEOUT_MS);
+
+describe.skipIf(process.platform === 'win32')('ensureBinExecutable()', () => {
+  it('sets the executable bit on every bin target and reports missing ones', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bin-exec-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'a.js'), '#!/usr/bin/env node\n', { mode: 0o644 });
+      fs.writeFileSync(path.join(dir, 'package.json'),
+        JSON.stringify({ name: 'x', bin: { a: './a.js', gone: './missing.js' } }));
+      const warnings = ensureBinExecutable(dir);
+      expect(fs.statSync(path.join(dir, 'a.js')).mode & 0o111).toBe(0o111);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain('missing.js');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

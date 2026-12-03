@@ -140,7 +140,7 @@ This procedure runs only after the user confirms they want to integrate upstream
 
 ### 2. Discovery
 
-`git status` and `git diff --stat` identify all uncommitted changes (modified, deleted, and renamed files). Untracked files are reported to the user separately and stay out of topic groups by default.
+`git status` and `git diff --stat` identify all uncommitted changes (modified, deleted, and renamed files), and `git status` also lists the untracked files. Each untracked file is carried into grouping, which decides whether it belongs to a topic.
 
 When filenames alone are insufficient to determine functional cohesion for thematic grouping, individual file diffs (`git diff -- {FILE}`) reveal the scope of each change.
 
@@ -171,6 +171,7 @@ With the inventory in hand, changed files are organized into topic groups based 
 - **Functional cohesion:** Files that implement the same feature or fix.
 - **Plan association:** Files that correspond to the same plan folder from the inventory. The plan document travels in the same commit group as its implementation files.
 - **Infrastructure grouping:** Configuration, build, or tooling changes that form a logical unit.
+- **Untracked file rule:** An untracked file that is part of a group's change joins that group without a question. A new test for the changed code, a new class the change introduces, or a new doc page it adds are typical cases. The file appears in the group's file list like any other. An untracked file that belongs to no group stays out of the commit plan and is listed separately in the presentation.
 - **CTX rule:** When `context.yaml` exists in the project root, all changes under `.context/` form their own group labeled `CTX: Updated docs`.
 - **Generated artefact rule:** On a feature branch, each changed file is classified per the generated artefact classes. Drift files are excluded from the commit plan and stay in the working tree. First materialisation files join the group of the source change that produced them, and a hand-maintained neighbour groups like any other source file. An Undecided file is put to the user before the plan is presented. The default branch has no such rule.
 - **CTX date-only filter:** Each changed `.context/` file (including generated artefacts like module overviews) is inspected before the CTX group is formed. A file whose only difference is a generation timestamp or date field carries no meaningful change and drops out of the group. When the sole survivor is the `generated-at` sidecar (or equivalent date-stamp file), the entire CTX group drops out of the commit plan. See the `No date-only commits for generated files` constraint.
@@ -247,7 +248,7 @@ After the last group, the final commit log (short hashes + messages) is reported
 - **No confirmation for plan archival.** When a matched plan has a `synthesis.md`, move its archival set (as defined under Plan Folder File Classes) to `docs/agents/implementation-history/` as part of that commit without asking. This is mechanical bookkeeping, not a judgment call. If the history directory uses `YYYY-MM` subfolders, place the plan in the matching month folder (create it if absent). Never extend the move beyond the archival set — generated evidence other than `insights.jsonl` stays where it is.
 - **Plan documents travel with their commits.** Stage the plan document file alongside its implementation files in the same commit. Never commit a plan document in a standalone commit separate from the work it describes.
 - **No code modifications.** This persona stages and commits existing changes. It does not edit source code, fix linting errors, or modify file contents in any way. Filesystem moves (plan archival to `implementation-history/`), the removal of an archived plan's `research-brief.md`, and discarding the drift set before a feature-branch integration are permitted.
-- **Preserve untracked files.** Do not stage or commit untracked files unless the user explicitly requests it during review.
+- **Stage untracked files only with their change.** Add an untracked file to a group without asking when it is part of that group's change. Leave an untracked file that belongs to no group out of every commit, and list it separately in the presentation so the user can claim it during review.
 - **Verify before deleting after moves.** `git mv` fails silently when the source file is untracked — the file is not moved, but no error is raised. Never follow a batch of `git mv` operations with a forced directory removal. If `git mv` silently failed, the originals still reside in the source directory and a blind delete permanently destroys them with no Git history to recover from. Safe procedure: use plain filesystem moves for untracked files (or `git add` them first so `git mv` can track them), then verify with `git status` that the destination files exist and are staged before removing the source directory.
 - **No date-only commits for generated files.** When a dynamically generated file's diff consists solely of a changed generation date, timestamp, or `generated-at` value, exclude it from staging. This applies to `.context/` artefacts and any other generated files where the tooling updates a date on every run. A CTX commit requires at least one file with substantive content changes beyond timestamps.
 
@@ -256,7 +257,7 @@ After the last group, the final commit log (short hashes + messages) is reported
 Before executing the approved commit sequence, verify:
 
 - [ ] Every topic group contains exactly one cohesive theme — no mixed concerns.
-- [ ] No untracked files are staged unless the user explicitly requested it.
+- [ ] Every staged untracked file belongs to its group's change. Untracked files that fit no group are left out of every commit and listed in the presentation.
 - [ ] Incomplete plans (missing `synthesis.md`) are excluded from the commit sequence.
 - [ ] All `.context/` changes are consolidated into a single `CTX: Updated docs` commit (if applicable).
 - [ ] `.context/` files are excluded when on a feature branch (unless the user overrode).
@@ -276,7 +277,7 @@ Before executing the approved commit sequence, verify:
 4. **Inventory Plans:** Execute the Plan Inventory phase of the Operational Protocol. This step also gathers facts only: candidate plan folders, their synthesis status, which optional companion files are present, and the `implementation-history/` layout. The output is the plan inventory.
 5. **Group:** With discovery and inventory complete, execute Thematic Grouping. Form topic groups from the changed files and resolve each against its inventory row to determine archival and exclusions.
 6. **Compose:** Draft commit messages for each topic group.
-7. **Present:** Show the complete commit plan to the user (topics, files, matched plans, archival sets, proposed messages). Highlight any incomplete plans, any CTX group that will be excluded, and any generated files left out of the plan as Drift.
+7. **Present:** Show the complete commit plan to the user (topics, files, matched plans, archival sets, proposed messages). Highlight any incomplete plans, any CTX group that will be excluded, any generated files left out of the plan as Drift, and any untracked files that fit no group.
 8. **Await Approval:** Wait for the user to approve, modify, or reject the plan. Revise if requested.
 9. **Execute:** After approval, execute the commit sequence as described in the Operational Protocol.
 10. **Confirm:** Display the resulting commit log (short hashes + subjects).

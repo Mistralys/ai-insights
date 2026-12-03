@@ -180,8 +180,8 @@ Unclear → Pause and request user clarification
 
 | Property | MCP Server | Personas | Orchestrator |
 |----------|-----------|----------|--------------|
-| **Language** | TypeScript (ES2022) | JavaScript (ES2020+, CJS) | Python 3.11+ |
-| **Runtime** | Node.js (ESM) | Node.js (CommonJS) | CPython |
+| **Language** | TypeScript (ES2024) | JavaScript (ES2020+, CJS) | Python 3.11+ |
+| **Runtime** | Node.js >= 26 (ESM) | Node.js >= 26 (CommonJS) | CPython |
 | **Architecture** | MCP Server + Repository Pattern | Template Engine (3-Phase Pipeline) | LangGraph StateGraph + Deep Agents |
 | **Package Manager** | npm | npm | pip |
 | **Test Framework** | Vitest | None | pytest |

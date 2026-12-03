@@ -36,6 +36,20 @@ npx vitest scripts/tests/
 
 Tests are included automatically via the root `vitest.config.ts` include pattern: `scripts/tests/**/*.test.{js,ts}`.
 
+## Finding a Suite
+
+Test files are named after the unit or concern they cover, for example `health-checks.test.js` or `node-version-consistency.test.js`. Rather than a hand-maintained list, use commands, which stay correct as files are added:
+
+```bash
+# List every suite
+ls scripts/tests/*.test.js
+
+# Find the suite that exercises a given export or identifier
+grep -l <identifier> scripts/tests/*.test.js
+```
+
+`node-version-consistency.test.js` is the guard for the `.nvmrc` / CI / `engines` Node version sync.
+
 ## Subprocess-Spawning Suites
 
 A suite whose tests — or the library code under test — spawn a real child process

@@ -105,6 +105,48 @@ function lockfileFresh(dir) {
  * @typedef {{ id: string, label: string, passed: boolean, fix?: string }} CheckResult
  */
 
+// ─── Node version helpers ─────────────────────────────────────────────────────
+
+/**
+ * Parses the contents of an `.nvmrc` file into a Node.js major version.
+ * Accepts only a bare major with an optional `v` prefix (e.g. `26`, `v26`);
+ * full versions and aliases (`26.12.1`, `lts/*`) are rejected so a malformed
+ * file fails loudly instead of being guessed at.
+ *
+ * @param {string} text
+ * @returns {number|null} The major version, or null when the text is not a bare major.
+ */
+export function parseNvmrcMajor(text) {
+  const match = /^v?(\d+)$/.exec(String(text).trim());
+  return match ? parseInt(match[1], 10) : null;
+}
+
+/**
+ * Reads the required Node.js major from `<root>/.nvmrc`. Reads on every call
+ * (no caching) so the check follows the file and stays testable.
+ *
+ * @param {string} [root=WORKSPACE_ROOT]
+ * @returns {number|null} The major version, or null when the file is missing, unreadable or unparseable.
+ */
+export function readRequiredNodeMajor(root = WORKSPACE_ROOT) {
+  try {
+    return parseNvmrcMajor(fs.readFileSync(path.join(root, '.nvmrc'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {string} runningVersion - A Node.js version string, e.g. `process.versions.node`.
+ * @param {number|null} requiredMajor
+ * @returns {boolean} False when no requirement is known or the running major is lower.
+ */
+export function isNodeVersionSufficient(runningVersion, requiredMajor) {
+  if (requiredMajor === null || requiredMajor === undefined) return false;
+  const major = parseInt(String(runningVersion).split('.')[0], 10);
+  return Number.isInteger(major) && major >= requiredMajor;
+}
+
 // ─── Health-Check Registry ───────────────────────────────────────────────────
 
 /** @type {Array<HealthCheck>} */
@@ -159,14 +201,13 @@ export const HEALTH_CHECKS = [
   /** @type {SyncCheck} */
   {
     id: 'node-version',
-    label: 'Node.js \u2265 18',
+    label: 'Node.js matches .nvmrc',
     cost: 'instant',
     /** @returns {boolean} */
     detect() {
-      const major = parseInt(process.versions.node.split('.')[0], 10);
-      return major >= 18;
+      return isNodeVersionSufficient(process.versions.node, readRequiredNodeMajor());
     },
-    fix: 'Install Node.js 18 or later from https://nodejs.org',
+    fix: 'Install the Node.js major named in .nvmrc (e.g. nvm install && nvm use) from https://nodejs.org',
   },
 
   /** @type {SyncCheck} */

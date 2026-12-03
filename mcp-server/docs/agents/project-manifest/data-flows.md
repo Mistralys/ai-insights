@@ -282,6 +282,7 @@ updater function:
        Filters CANONICAL_PIPELINE_ORDERING by activeStages; returns the
        immediately preceding active stage as the prerequisite (null if first stage)
      If prerequisite not null and most recent prerequisite pipeline is not PASS
+       (auto_cancelled pipelines are excluded from this lookup; ledger_begin_work runs the same check)
        → throw descriptive error:
          "Cannot start '<type>' pipeline: requires a PASS '<prereq>' pipeline first.
           Active pipeline order: <activeStages joined with →>."
@@ -294,7 +295,10 @@ updater function:
        Direct rework: last same-type completed pipeline has FAIL status → increment rework_counts[type]
        Downstream rework: prerequisite pipeline type reworked after last PASS → increment rework_counts[type]
        Effective count for circuit breaker: rework_counts?.[type] ?? 0
-       If effective count ≥ MAX_REWORK_COUNT (5) → reject with error
+       If effective count ≥ MAX_REWORK_COUNT (5) → reject with error. If the increment
+       itself reached the limit (stored count was below it), the counter is persisted at
+       MAX (no pipeline appended) before the error is returned; if the stored count was
+       already ≥ MAX, nothing is written.
   6. Create new Pipeline object (status: IN_PROGRESS, started_at: now())
   7. Append to WP.pipelines array
   8. Update WP.assigned_to via PIPELINE_AGENT_MAP:
@@ -2399,7 +2403,6 @@ return ErrorCodeResult { temporary: true, fallback_reason: reason, detail, repos
 - The only way this function rejects (rather than returning a temporary-code `ErrorCodeResult`) is a failure inside `deps.temporaryCodes.issue` itself (the temporary-code counter exhausted, an unreadable log, a lock timeout), which the calling MCP tool turns into an MCP error. A *corrupt but readable* log does not reject: it is recovered and reported through `ErrorCodeResult.warning`. A corrupt `file`-provider counter file is a provider `failed` outcome, so it takes the ordinary fallback path with the counter-file detail.
 - Plugins are picked up only at the next call to `initProviderRegistry` — normally, that means only at the next process restart. There is no file watcher and no hot-reload endpoint.
 
-
 ---
 
 ## Flow U: Task Create, Update & Reorder (Cross-Store)
@@ -2469,3 +2472,69 @@ Synthesis (no task-write tools)
 - The Task Curator is the only writer in this flow; each close is an ordinary `updateTask` call (see Flow U), so the per-store `.tasks` lock applies.
 - If the dispatch tool is unavailable (nested depth limit) or the call fails, Synthesis calls `ledger_add_project_comment` (naming the Task Curator, the reason and both parameters) and adds a Next Steps item to `synthesis.md`; it continues to step 10 without touching tasks.
 - The step is independent of any Knowledge Curator Targeted Reconciliation dispatch.
+
+---
+
+## Flow W: Mid-Flight Pipeline Stage Adjustment
+
+**Entry Point:** Project Manager invokes `ledger_update_pipeline_stages` tool
+
+```
+PM → ledger_update_pipeline_stages(project_path/cwd_path, work_package_id, agent_role, stages, reason)
+  ↓
+Guard 1: agent_role must be "Project Manager"
+  → requirePmRole('ledger_update_pipeline_stages', agent_role)
+  → Error if not (checked before any disk I/O)
+  ↓
+Guard 2: validateActiveStages(stages) — same validation as WP creation (§9b.2), reused unchanged
+  → non-empty, known stage names, no duplicates, canonical order, Rule 5 fail-route coverage
+  → Error on errors[0] if any hard error (checked before project resolution/WP read)
+  → soft warnings (e.g. single-stage list) are carried through, not blocking
+  ↓
+resolveProjectPath() → projectPath
+newStages = getOrderedActiveStages(stages)   // canonicalise; no-op for an already-ordered list
+  ↓
+store.updateWorkPackageWithSync(work_package_id, (wp, root) => {
+  Guard 3: wp.status must not be "CANCELLED"
+    → Error if CANCELLED
+    ↓
+  Guard 4: wp.status must not be "COMPLETE"
+    → Error naming ledger_update_work_package_status (COMPLETE → IN_PROGRESS) as the required
+      first step — checked AHEAD of guard 6 so a COMPLETE WP always gets this message, even
+      when the requested list also removes an already-passed stage
+    ↓
+  Guard 5: no pipeline currently IN_PROGRESS
+    → Error naming the running pipeline type if found
+    ↓
+  previousStages = wp.active_pipeline_stages (or DEFAULT_PIPELINE_STAGES if absent)
+  removedStages = previousStages minus newStages
+    ↓
+  Guard 6: for each removed stage — reject if it has a non-auto_cancelled pipeline record
+    → Error naming the stage ("has pipeline history") if any removed stage ran for real
+    → a never-run stage may always be removed
+    ↓
+  Guard 7 (companion mutation, not a rejection): for each removed stage —
+    if PIPELINE_AGENT_MAP[stage] === wp.assigned_to, null wp.assigned_to
+    and the matching root-summary field in the same write
+    ↓
+  wp.active_pipeline_stages = newStages
+  matching root summary active_pipeline_stages field = newStages
+  (assigned_to nulled in root summary too, if cleared above)
+    ↓
+  root.project_comments.push({ type: 'pipeline_stages_updated', priority: 'high',
+    agent: 'Project Manager', note: '...from [previousStages] to [newStages]. Reason: ...' })
+  root.last_updated = now()
+})
+  ↓
+// updateWorkPackageWithSync recomputes passed_stages / progress_pct from the new
+// active_pipeline_stages as part of the same shared write path — no separate step here
+  ↓
+Read back rework_counts; for any entry >= MAX_REWORK_COUNT, name ledger_reset_rework_count
+in the response's next-step guidance (that counter is NOT reset or touched by this tool)
+  ↓
+Return { message, work_package_id, previous_stages, new_stages, warnings, next_step }
+```
+
+**Result:** A work package registered with the wrong stage list (e.g. a security-sensitive WP missing `security-audit`) can be corrected in place instead of being cancelled and recreated, which would orphan every WP depending on its ID. Guard ordering is deliberate: role → structural validation → terminal-state guards (CANCELLED, COMPLETE) → in-flight guard → removal-safety guard → the `assigned_to` clean-up companion mutation. `rework_counts` is never modified by this tool — reopening a COMPLETE WP via `ledger_update_work_package_status` already clears counters as part of that separate, pre-existing transition; a WP stuck at the rework limit for reasons unrelated to reopening needs its own `ledger_reset_rework_count` call, which the response surfaces when relevant.
+
+**Recovery sequence this enables (reopen-then-restage):** `ledger_update_work_package_status` (COMPLETE → IN_PROGRESS, "Project Manager") clears `rework_counts` and resets `synthesis_generated` → `ledger_update_pipeline_stages` adds the missing stage(s) to the now-IN_PROGRESS WP → the newly active stage's owning agent picks it up via `ledger_get_next_action` in the normal way, re-engaging downstream stages (e.g. a `security-audit` PASS re-triggers `code-review` and `documentation`) → the WP finalizes `COMPLETE` again once every active stage has a passing record.

@@ -26,6 +26,7 @@
  */
 
 import { z } from 'zod';
+import { uuidField } from '../src/schema/common.js';
 import { ApiError, describeZodIssues } from '../src/gui/errors.js';
 import {
   createTask,
@@ -83,7 +84,7 @@ export const TaskUpdateBodySchema = z
 export const TaskReorderBodySchema = z
   .object({
     assignments: z
-      .array(z.object({ id: z.string().uuid(), priority: z.number().int() }).strict())
+      .array(z.object({ id: uuidField(), priority: z.number().int() }).strict())
       .min(1)
       .max(500),
   })
@@ -108,7 +109,7 @@ export function parseTaskId(raw: string): string {
   return raw;
 }
 
-function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> {
+function parseBody<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     throw new ApiError('VALIDATION_ERROR', describeZodIssues(parsed.error.issues));

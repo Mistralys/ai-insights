@@ -37,6 +37,7 @@ export const TOOL_HELP: Record<string, string> = {
 | ledger_reset_rework_count | cwd_path or project_path, work_package_id, pipeline_type, agent_role, reason | PM-only: reset a WP's rework counter for a pipeline type back to 0 |
 | ledger_reopen_cancelled_wp | cwd_path or project_path, work_package_id, agent_role, reason | PM-only: reopen an incorrectly cancelled WP back to READY/BLOCKED |
 | ledger_update_acceptance_criteria | cwd_path or project_path, work_package_id, agent_role, operations | PM-only: remove or modify a WP's acceptance criteria text |
+| ledger_update_pipeline_stages | cwd_path or project_path, work_package_id, agent_role, stages, reason | PM-only: replace a WP's complete active_pipeline_stages list |
 | ledger_start_pipeline | cwd_path or project_path, work_package_id, type | Start a pipeline for a work package (ordering determined by WP's active_pipeline_stages) |
 | ledger_complete_pipeline | cwd_path or project_path, work_package_id, type, status, summary | Complete a pipeline |
 | ledger_cancel_pipeline | cwd_path or project_path, work_package_id, type, reason | Cancel a stale IN_PROGRESS pipeline (sets to FAIL) |
@@ -151,6 +152,50 @@ ${PROJECT_PATH_PARAM}
 
 ## Returns
 The full root index including work package summaries, counters, and project status.
+`,
+
+  ledger_detect_project: `
+# ledger_detect_project
+
+Identifies the active project by cross-referencing \`cwd_path\` against all project roots stored
+in the centralized ledger (across all configured stores in multi-store mode). Returns the unique
+project whose codebase contains the given path.
+
+Most tools auto-detect the active project from \`cwd_path\` directly — a separate
+\`ledger_detect_project\` call is normally unnecessary. It remains available for standalone
+project detection (e.g., to resolve \`project_path\` once and reuse it across several calls).
+
+## Required Parameters
+- **cwd_path** (string): Absolute path to the directory the agent is currently working from (e.g.
+  the workspace root). Must be a **directory** path, not a file path. This tool does not accept
+  \`project_path\` — resolving \`project_path\` is this tool's own purpose.
+
+## Response Shape (FOUND)
+\`\`\`json
+{
+  "plan_path": "f:\\\\project\\\\docs\\\\agents\\\\plans\\\\2026-02-16-feature",
+  "slug": "2026-02-16-feature",
+  "title": "Feature Name",
+  "status": "IN_PROGRESS"
+}
+\`\`\`
+
+## Error Cases
+- **NOT_FOUND** — no known project root is an ancestor of \`cwd_path\`. Ensure the project has
+  been initialized with \`ledger_initialize_project\` and that \`cwd_path\` is inside its codebase.
+- **AMBIGUOUS** — more than one project root within the **same** store is an ancestor of
+  \`cwd_path\`. The error lists all matching \`plan_path\` candidates. Pass an explicit
+  \`project_path\` to disambiguate.
+- **MULTI_STORE_AMBIGUOUS** — \`cwd_path\` matches projects in **different stores**. The error
+  lists candidates as \`[store_id: X] slug-a, [store_id: Y] slug-b\`. Pass an explicit
+  \`project_path\` to the tool that needs disambiguation.
+
+## Example
+\`\`\`json
+{
+  "cwd_path": "/Users/name/projects/my-repo"
+}
+\`\`\`
 `,
 
   ledger_initialize_project: `
@@ -302,7 +347,7 @@ ${PROJECT_PATH_PARAM}
 - Dependency completeness — all dependencies must be COMPLETE before claiming
 - Duplicate pipeline rejection — no two IN_PROGRESS pipelines of the same type
 - Pipeline ordering — determined per-WP by active_pipeline_stages (defaults to implementation → qa → code-review → documentation for standard WPs)
-- Rework circuit breaker — rejects if per-type rework count is at maximum
+- Rework circuit breaker — rejects if per-type rework count is at maximum; a start whose rework increment reaches the maximum is refused but records the limit (counter and claim persisted, no pipeline appended)
 - Agent role validation — pipeline type must match the expected owner role
 
 ## Response
@@ -413,6 +458,209 @@ ${PROJECT_PATH_PARAM}
 \`\`\`
 `,
 
+  ledger_update_pipeline_stages: `
+# ledger_update_pipeline_stages
+
+PM-only: replaces a work package's **complete** \`active_pipeline_stages\` list — not an add/remove
+delta. Use this to correct a mis-transcribed stage list (e.g. a WP created with \`["qa", "code-review"]\`
+that should have included \`"implementation"\`) without having to recreate the work package.
+
+## Required Parameters
+${CWD_PATH_PARAM}
+${PROJECT_PATH_PARAM}
+- **work_package_id** (string): WP ID (format: WP-001)
+- **agent_role** (string): Must be "Project Manager"
+- **stages** (array of strings): The full replacement list — a non-empty subsequence of the canonical
+  ordering \`implementation → qa → security-audit → code-review → release-engineering → documentation\`
+- **reason** (string): Mandatory reason for the change (audit trail)
+
+## Guards (evaluated in this order)
+1. **PM-only** — any other \`agent_role\` is rejected before any disk access.
+2. **Structural validation** — \`stages\` is re-validated with the same rules as WP creation: non-empty,
+   every entry a known pipeline type, no duplicates, canonical order, and fail-route coverage (every
+   active stage's FAIL target must own a stage at or before it). Rejected before the WP is even read,
+   so this guard applies regardless of the WP's status.
+3. **CANCELLED** — a CANCELLED WP's stage list can never be revised.
+4. **COMPLETE** — a COMPLETE WP must be reopened first via \`ledger_update_work_package_status\`
+   (\`status: "IN_PROGRESS"\`, \`agent: "Project Manager"\`), then retried. This guard fires even when the
+   requested list only removes an already-passed stage, so you will see the reopen message rather than
+   a removal error.
+5. **No running pipeline** — rejected (naming the running pipeline type) while any pipeline on the WP
+   is IN_PROGRESS. Complete it or use \`ledger_cancel_pipeline\` first.
+6. **No removal of an executed stage** — a stage may only be removed if it has never produced a
+   pipeline record, or every record of that type was \`auto_cancelled\`. Removing a stage with a real
+   pipeline history is rejected, since the GUI's stage chips derive from this list and a removed
+   executed stage's pipelines would otherwise become invisible while remaining on disk.
+7. **assigned_to clean-up** — if a removed stage was never run and is currently owned (via
+   \`PIPELINE_AGENT_MAP\`) by the WP's \`assigned_to\`, that field (and the matching root-index summary
+   field) is nulled in the same write — otherwise the WP would be invisibly stranded from every role's
+   \`ledger_get_next_action\` view.
+
+Adding a stage carries none of guards 6–7's restrictions — it is always safe.
+
+## Recovery Sequence (reopen → restage)
+1. \`ledger_update_work_package_status\` (COMPLETE → IN_PROGRESS, \`agent: "Project Manager"\`)
+2. \`ledger_update_pipeline_stages\` with the corrected \`stages\` list
+3. \`ledger_get_next_action\` for the role that owns the newly added stage (e.g. Security Auditor) to
+   pick up the work the original stage list omitted
+
+## Rework-Limit Caveat
+This tool never touches \`rework_counts\` — a counter already at the limit for a pipeline type is left
+exactly as it was. If the response's \`next_step\` names a counter at or above the limit, pair this call
+with \`ledger_reset_rework_count\` before the affected stage can be started again.
+
+## Response Shape
+\`previous_stages\`, \`new_stages\` (both canonicalised), \`warnings\` (soft warnings from validation that
+do not block the write, e.g. a single-stage chain), and \`next_step\` (always names
+\`ledger_get_next_action\`; also names \`ledger_reset_rework_count\` when relevant).
+
+## Example — add a missing security-audit stage after reopening
+\`\`\`json
+{
+  "project_path": "f:\\\\project\\\\docs\\\\agents\\\\plans\\\\2026-02-16-feature",
+  "work_package_id": "WP-001",
+  "agent_role": "Project Manager",
+  "stages": ["implementation", "qa", "security-audit", "code-review", "documentation"],
+  "reason": "Original stage list was mis-transcribed from the plan and omitted security-audit."
+}
+\`\`\`
+`,
+
+  ledger_reset_rework_count: `
+# ledger_reset_rework_count
+
+PM-only: resets the rework counter for a specific pipeline type on a work package back to 0.
+Use this to unblock a WP that has hit the rework circuit breaker
+(\`rework_counts[pipeline_type] >= MAX_REWORK_COUNT\`), which otherwise refuses any further
+start of that pipeline type.
+
+## Required Parameters
+${CWD_PATH_PARAM}
+${PROJECT_PATH_PARAM}
+- **work_package_id** (string): WP ID (format: WP-001)
+- **pipeline_type** (string): Which pipeline type's rework counter to reset — "implementation",
+  "qa", "security-audit", "code-review", "release-engineering", or "documentation"
+- **agent_role** (string): Must be "Project Manager" (PM-only tool)
+- **reason** (string): Mandatory, non-empty reason for the reset (audit trail)
+
+## Guards (evaluated in this order)
+1. **PM-only** — \`agent_role\` must be exactly \`"Project Manager"\`; any other value is rejected
+   before any disk I/O.
+2. **Project resolution** — \`cwd_path\`/\`project_path\` must resolve to a known project.
+3. **No-op guard** — if \`rework_counts[pipeline_type]\` is already \`0\` or absent, the call is a
+   no-op and returns a message without writing anything to disk.
+4. **Reset + audit** — the counter is zeroed and an audit comment (\`type: "rework_reset"\`,
+   \`priority: "high"\`) is appended to \`root.project_comments\` naming the previous value and
+   the supplied \`reason\`.
+
+## Response Shape
+On reset: \`{ message, work_package_id, pipeline_type, previous_value, reason }\`.
+On no-op: \`{ message: "No-op: rework count is already 0 or absent. No changes written.", work_package_id, pipeline_type }\`.
+
+## Example
+\`\`\`json
+{
+  "project_path": "f:\\\\project\\\\docs\\\\agents\\\\plans\\\\2026-02-16-feature",
+  "work_package_id": "WP-001",
+  "pipeline_type": "qa",
+  "agent_role": "Project Manager",
+  "reason": "QA bounced this WP three times for the same flaky test; resetting after fixing the test."
+}
+\`\`\`
+`,
+
+  ledger_reopen_cancelled_wp: `
+# ledger_reopen_cancelled_wp
+
+PM-only administrative override: reopens an incorrectly CANCELLED work package back to READY
+(or BLOCKED if its dependencies are unsatisfied). Mirrors \`ledger_reset_rework_count\`'s pattern —
+a targeted escape hatch with a mandatory audit trail — but for a terminal status instead of a
+counter.
+
+## Required Parameters
+${CWD_PATH_PARAM}
+${PROJECT_PATH_PARAM}
+- **work_package_id** (string): ID of the CANCELLED work package to reopen
+- **agent_role** (string): Must be "Project Manager" (PM-only tool)
+- **reason** (string): Mandatory, non-empty reason for reopening (audit trail)
+
+## Guards (evaluated in this order)
+1. **PM-only** — \`agent_role\` must be exactly \`"Project Manager"\`; rejected before any disk I/O.
+2. **Project resolution** — \`cwd_path\`/\`project_path\` must resolve to a known project.
+3. **Precondition — must be CANCELLED** — the target WP must currently be in \`CANCELLED\` status.
+   A non-CANCELLED WP is rejected (naming its current status) without modifying any state; this
+   check runs atomically inside the write lock, so there is no time-of-check/time-of-use gap.
+4. **Dependency-aware recovery status** — inside the same atomic write, \`canStartWorkPackage\`
+   determines the recovery status: \`READY\` if all dependencies are \`COMPLETE\`, otherwise
+   \`BLOCKED\` with a \`dependency\`-type \`blocked_by\` naming the unmet dependency.
+
+## Atomic Side Effects
+In the same write as the status transition: \`status_changed_at\` is stamped, \`assigned_to\` is
+cleared to \`null\`, \`rework_counts\` is deleted, the root-index summary entry is synced
+(\`status\`, \`assigned_to\`), \`root.pending_work_packages\` is incremented by 1, and
+\`synthesis_generated\` is cleared via \`clearSynthesisState()\`. An audit comment
+(\`type: "reopen_cancelled"\`, \`priority: "high"\`) records the reason. After the write,
+downstream READY/IN_PROGRESS dependents that relied on this WP's CANCELLED (terminal) status are
+cascade-reblocked.
+
+## Response Shape
+\`{ message, work_package_id, final_status: "READY" | "BLOCKED", reason }\`.
+
+## Example
+\`\`\`json
+{
+  "project_path": "f:\\\\project\\\\docs\\\\agents\\\\plans\\\\2026-02-16-feature",
+  "work_package_id": "WP-007",
+  "agent_role": "Project Manager",
+  "reason": "WP was cancelled by mistake during a bulk cleanup; the scope is still needed."
+}
+\`\`\`
+`,
+
+  ledger_update_acceptance_criteria: `
+# ledger_update_acceptance_criteria
+
+PM-only: remove or modify acceptance criteria text on a work package. Use this to correct a
+mis-transcribed or outdated criterion without recreating the work package.
+
+## Required Parameters
+${CWD_PATH_PARAM}
+${PROJECT_PATH_PARAM}
+- **work_package_id** (string): WP ID (format: WP-001)
+- **agent_role** (string): Must be "Project Manager" (PM-only tool)
+- **operations** (array, min 1): Each entry is one of:
+  - \`{ "action": "remove", "criterion": "<exact text>" }\`
+  - \`{ "action": "modify_text", "old_criterion": "<exact text>", "new_criterion": "<non-empty text>" }\`
+
+## Guards (evaluated in this order)
+1. **PM-only** — \`agent_role\` must be exactly \`"Project Manager"\`; rejected before any disk I/O.
+2. **Project resolution** — \`cwd_path\`/\`project_path\` must resolve to a known project.
+3. **CANCELLED guard** — rejects any update targeting a \`CANCELLED\` work package.
+4. **Per-operation application** — operations are applied sequentially on a cloned criteria array:
+   \`remove\` deletes the first criterion whose text exactly matches \`criterion\`; \`modify_text\`
+   replaces the first match for \`old_criterion\` with \`new_criterion\`, preserving the existing
+   \`met\` value (only the text changes, never the evaluation state). Either op throws if its exact
+   text is not found, and \`modify_text\` also rejects an empty/whitespace \`new_criterion\`.
+5. **At-least-one-criterion guard** — rejects the entire batch if applying every operation would
+   leave zero criteria; the cloned array is only committed once all operations succeed.
+
+## Response Shape
+\`{ message, applied_operations: string[] }\` — each entry describes one applied operation
+(\`'removed: "<text>"'\` or \`'modified: "<old>" → "<new>"'\`).
+
+## Example
+\`\`\`json
+{
+  "project_path": "f:\\\\project\\\\docs\\\\agents\\\\plans\\\\2026-02-16-feature",
+  "work_package_id": "WP-001",
+  "agent_role": "Project Manager",
+  "operations": [
+    { "action": "modify_text", "old_criterion": "All test pass", "new_criterion": "All tests pass" }
+  ]
+}
+\`\`\`
+`,
+
   ledger_start_pipeline: `
 # ledger_start_pipeline
 
@@ -438,6 +686,7 @@ ${PROJECT_PATH_PARAM}
 - No duplicate in-progress pipeline of the same type allowed
 - **Pipeline ordering is enforced per-WP:** each stage must be preceded by a PASS on the immediately preceding active stage in the WP's active_pipeline_stages list. The default 4-stage order is implementation → qa → code-review → documentation, but WPs may define custom subsets or include security-audit and release-engineering.
 - Starting a pipeline **automatically updates** the work package's \`assigned_to\` field to the responsible agent (Developer, QA, Security Auditor, Reviewer, Release Engineer, Documentation).
+- **Rework circuit breaker:** a start whose rework increment reaches the maximum rework count for that pipeline type is refused with an error, but the refusal records the limit: the per-type counter is persisted at the maximum and no pipeline is appended. Later recommendation checks then report the rework limit (review path for the Project Manager). Further starts at or above the maximum are refused without writing anything.
 `,
 
   ledger_complete_pipeline: `
@@ -1434,98 +1683,6 @@ Use \`ledger_ping\` instead for all preflight connectivity checks — it returns
 ## Example: Help for a specific tool
 \`\`\`json
 { "tool_name": "ledger_update_work_package_status" }
-\`\`\`
-`,
-
-  ledger_detect_project: `
-# ledger_detect_project
-
-Detect the active project from the current workspace path when \`project_path\` is not explicitly provided. Cross-references \`cwd_path\` against all project roots stored in the centralized ledger and returns the unique project \`plan_path\`.
-
-## Required Parameters
-- **cwd_path** (string): Absolute path to the directory the agent is currently working from (e.g. the VS Code workspace root). Must not be a file path — pass the directory only.
-
-## Response
-Returns \`NOT_FOUND\` if no known project root is an ancestor of the given path, or \`AMBIGUOUS\` (with a candidate list) if more than one project matches.
-
-## Example
-\`\`\`json
-{ "cwd_path": "/Users/me/Workspaces/my-repo" }
-\`\`\`
-`,
-
-  ledger_reset_rework_count: `
-# ledger_reset_rework_count
-
-PM-only: resets the rework counter for a specific pipeline type on a work package back to 0. Records an audit comment. No-op if the counter is already 0.
-
-## Required Parameters
-${CWD_PATH_PARAM}
-${PROJECT_PATH_PARAM}
-- **work_package_id** (string): WP ID (format: WP-001)
-- **pipeline_type** (string): Which pipeline type rework count to reset — "implementation", "qa", "security-audit", "code-review", "release-engineering", or "documentation"
-- **agent_role** (string): Must be "Project Manager"
-- **reason** (string): Mandatory reason for the reset (audit trail)
-
-## Example
-\`\`\`json
-{
-  "project_path": "f:\\\\project\\\\docs\\\\agents\\\\plans\\\\2026-02-16-feature",
-  "work_package_id": "WP-003",
-  "pipeline_type": "implementation",
-  "agent_role": "Project Manager",
-  "reason": "QA bounce was a false positive after re-investigation"
-}
-\`\`\`
-`,
-
-  ledger_reopen_cancelled_wp: `
-# ledger_reopen_cancelled_wp
-
-PM-only administrative override: reopens an incorrectly cancelled work package back to READY (or BLOCKED if its dependencies are unsatisfied). Clears assignment, resets rework counts, adjusts the pending counter, invalidates synthesis, and fires a cascade reblock on downstream dependents.
-
-## Required Parameters
-${CWD_PATH_PARAM}
-${PROJECT_PATH_PARAM}
-- **work_package_id** (string): ID of the work package to reopen
-- **agent_role** (string): Must be "Project Manager"
-- **reason** (string): Mandatory reason for reopening the cancelled WP (audit trail)
-
-## Example
-\`\`\`json
-{
-  "project_path": "f:\\\\project\\\\docs\\\\agents\\\\plans\\\\2026-02-16-feature",
-  "work_package_id": "WP-005",
-  "agent_role": "Project Manager",
-  "reason": "Cancelled by mistake — scope is still needed"
-}
-\`\`\`
-`,
-
-  ledger_update_acceptance_criteria: `
-# ledger_update_acceptance_criteria
-
-PM-only: remove or modify acceptance criteria text on a work package. Rejects operations that would leave zero criteria.
-
-## Required Parameters
-${CWD_PATH_PARAM}
-${PROJECT_PATH_PARAM}
-- **work_package_id** (string): ID of the work package
-- **agent_role** (string): Must be "Project Manager"
-- **operations** (array): List of operations to apply. Each operation is one of:
-  - \`{ "action": "remove", "criterion": "<exact text of the criterion to remove>" }\`
-  - \`{ "action": "modify_text", "old_criterion": "<exact existing text>", "new_criterion": "<new text, non-empty>" }\`
-
-## Example
-\`\`\`json
-{
-  "project_path": "f:\\\\project\\\\docs\\\\agents\\\\plans\\\\2026-02-16-feature",
-  "work_package_id": "WP-002",
-  "agent_role": "Project Manager",
-  "operations": [
-    { "action": "modify_text", "old_criterion": "All tests pass", "new_criterion": "All unit and integration tests pass" }
-  ]
-}
 \`\`\`
 `,
 

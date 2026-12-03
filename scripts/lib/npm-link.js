@@ -11,7 +11,8 @@
  * Exported API:
  *   getPackageName(root?)  — reads the `name` field from the workspace root package.json
  *   isCliLinked(opts?)     — true when `npm ls -g --depth=0 <name>` resolves (exit 0)
- *   linkCli(opts?)         — runs `npm link` from the workspace root
+ *   ensureBinExecutable(root?) — sets the executable bit on every `bin` target (POSIX)
+ *   linkCli(opts?)         — makes the bin targets executable, then runs `npm link`
  */
 
 import fs   from 'fs';
@@ -60,12 +61,48 @@ export function isCliLinked({ cwd = WORKSPACE_ROOT } = {}) {
 }
 
 /**
+ * Set the executable bit on every `bin` target declared in package.json.
+ * `npm link` symlinks the targets as they are, so a script committed as
+ * mode 644 yields a shim that fails with "permission denied". No-op on
+ * Windows, which has no executable bit. Failures are reported, not thrown.
+ * @param {string} [root]
+ * @returns {string[]} Warnings for targets that could not be updated
+ */
+export function ensureBinExecutable(root = WORKSPACE_ROOT) {
+  if (IS_WIN) {
+    return [];
+  }
+  const warnings = [];
+  let bin;
+  try {
+    bin = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).bin;
+  } catch (err) {
+    return [`Could not read bin entries: ${err.message}`];
+  }
+  const targets = typeof bin === 'string' ? [bin] : Object.values(bin || {});
+  for (const target of targets) {
+    const file = path.resolve(root, target);
+    try {
+      fs.chmodSync(file, fs.statSync(file).mode | 0o111);
+    } catch (err) {
+      warnings.push(`Could not make ${file} executable: ${err.message}`);
+    }
+  }
+  return warnings;
+}
+
+/**
  * Run `npm link` from the workspace root, registering the `ai-insights`
  * command globally.
  * @param {{ cwd?: string, log?: (msg: string) => void }} [opts]
  * @returns {{ success: boolean, output: string }}
  */
 export function linkCli({ cwd = WORKSPACE_ROOT, log } = {}) {
+  for (const warning of ensureBinExecutable(cwd)) {
+    if (log) {
+      log(warning);
+    }
+  }
   const result = spawnSync(NPM_BIN, ['link'], {
     cwd,
     encoding: 'utf8',

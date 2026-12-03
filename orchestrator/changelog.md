@@ -1,5 +1,26 @@
 # Orchestrator Changelog
 
+## v1.6.0 - Supervisor Re-Cancellation Fix and Live-Test Gating
+
+**Fixed a work package being cancelled twice, with a misleading warning, after the rework limit
+had cancelled it.** Live LLM tests now skip with a clear reason by default instead of a raw
+authentication error, and the rework limit now comes from the shared workflow manifest.
+
+- Supervisor: Fixed a rework-limit-cancelled work package being cancelled again in the same pass.
+- Tests: Live LLM tests skip by default with a clear reason instead of a raw error.
+- Config: Rework limit now derives from the shared workflow manifest.
+- Tests: Added coverage for the supervisor fix, live-test gating and config parity.
+- CI: The lint gate now also covers the test suite.
+- Docs: Removed stale test-count mentions from the documentation.
+
+## v1.5.0 - Supervisor Rework-Limit Cancellation
+
+- Supervisor: `REVIEW_REWORK_LIMIT` is now handled by the supervisor per spec §16.3c: the WP is cancelled, an audit project comment is recorded, and the PM role is re-polled instead of routing to the `pm` node.
+- Supervisor: Added `_SUPERVISOR_OWNED_ACTIONS`, `_handle_rework_limit` and a shared `_cancel_wp` helper (also used by the halted-WP sweep).
+- Logs: Added `rework_limit_wp_cancelled`, `rework_limit_cancel_failed` and `rework_limit_comment_failed` entries.
+- Tests: Added rework-limit cancellation coverage and a stale `current_wp_id` assertion for the all-WAIT synthesis route.
+- Docs: Updated supervisor routing, log schema, architecture, API surface and decisions.
+
 ## v1.4.0 - Multi-Store Resolution
 
 - Utils: Added store resolution utility for multi-store ledger root lookup.

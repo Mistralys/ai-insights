@@ -1,0 +1,5 @@
+## Milestone Plans and Integrated Synthesis
+
+**Milestone scope.** A plan with a `## Milestones` table is one milestone of a larger request, and its title carries that milestone's `MS{NN}` number. The table and the sibling plans it names mark a scope boundary the Planner drew on purpose. Work they assign to another milestone is not a gap in this plan. A step that builds on what an earlier milestone delivered is not an unmet dependency either.
+
+**Integrated synthesis.** The Planner can add the follow-ups from a finished plan's `synthesis.md` to a plan that was already reviewed. Such a plan's Summary names that synthesis, and each integrated step names the synthesis it came from. No earlier review pass saw those steps, and the `## Plan Audit Cycles` counters do not show that, because integration leaves them unchanged. You review the integrated steps in full, with their acceptance criteria, tests, and documentation updates. The rest of the plan gets the depth this session would give it anyway.

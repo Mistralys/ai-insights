@@ -60,7 +60,7 @@ import type {
   ProjectResetResult,
   MarkProjectCompleteResult,
 } from '../src/utils/project-reset.js';
-import { ApiError, describeZodIssues } from '../src/gui/errors.js';
+import { ApiError, describeZodIssues, validationError } from '../src/gui/errors.js';
 import {
   getMultiStoreManager,
   getStoreRouter,
@@ -117,10 +117,6 @@ function forbidden(message: string): never {
 
 function conflict(message: string): never {
   throw new ApiError('CONFLICT', message);
-}
-
-function validationError(message: string, details?: unknown): never {
-  throw new ApiError('VALIDATION_ERROR', message, details);
 }
 
 /**

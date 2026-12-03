@@ -4,7 +4,7 @@
 
 | Component | Version | Notes |
 |-----------|---------|-------|
-| **Runtime** | Node.js ≥ 18 | CommonJS (`require`) — no transpilation step |
+| **Runtime** | Node.js ≥ 26 | CommonJS (`require`) — no transpilation step |
 | **Language** | JavaScript (ES2020+) | `'use strict'` mode; no TypeScript |
 | **Package Manager** | npm | Standard Node.js tooling |
 
@@ -23,7 +23,7 @@
 
 | Package | Version | Scope | Purpose |
 |---------|---------|-------|---------|
-| `vitest` | ^4.0.18 | workspace-root `devDependencies` | Test runner for the workspace-root suite in `scripts/tests/` (`npm test` at the workspace root). Not a dependency of `personas/package.json` |
+| `vitest` | ^4.1.12 | workspace-root `devDependencies` | Test runner for the workspace-root suite in `scripts/tests/` (`npm test` at the workspace root). Not a dependency of `personas/package.json` |
 
 ### Testing
 

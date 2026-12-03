@@ -39,10 +39,10 @@
  */
 
 import { z } from 'zod';
-import { ApiError } from '../src/gui/errors.js';
+import { ApiError, validationError } from '../src/gui/errors.js';
 import { KnowledgeStoreManager } from '../src/storage/knowledge-store.js';
 import { InsightScope, SLUG_REGEX } from '../src/schema/knowledge.js';
-import { confidenceInput } from '../src/schema/common.js';
+import { confidenceInput, uuidField } from '../src/schema/common.js';
 import { isStoreContextInitialized, getStoreRouter, getMultiStoreManager } from '../src/storage/store-context.js';
 import type { Insight } from '../src/schema/knowledge.js';
 
@@ -96,10 +96,6 @@ async function withKnowledgeStore<T>(
 // Private helpers
 // ---------------------------------------------------------------------------
 
-function validationError(message: string, details?: unknown): never {
-  throw new ApiError('VALIDATION_ERROR', message, details);
-}
-
 // ---------------------------------------------------------------------------
 // Knowledge — module-level schema constants
 // ---------------------------------------------------------------------------
@@ -123,7 +119,7 @@ export const KnowledgeUpdateBodySchema = z
     tags: z.array(z.string()).optional(),
     source: z.string().optional(),
     confidence: confidenceInput().optional(),
-    superseded_by: z.string().uuid().nullable().optional(),
+    superseded_by: uuidField().nullable().optional(),
   })
   .strict();
 

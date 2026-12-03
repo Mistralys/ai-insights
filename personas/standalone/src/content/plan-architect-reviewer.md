@@ -64,6 +64,8 @@ This review runs in parallel with the Plan Auditor's, and the two territories ar
 
 The two reviews are independent so that neither biases the other — `audit.md` is not read even when it already exists.
 
+{{> plan-review-milestones}}
+
 {{> research-brief-protocol}}
 
 ## Evaluation Dimensions
@@ -244,6 +246,8 @@ Before submitting the review, verify:
 - [ ] At least one `Confirm` verdict exists if the plan has any sound design choices — silence on what is right is a defect.
 - [ ] The Overall Assessment matches the verdict distribution.
 - [ ] The **Roadmap** line reflects whether a roadmap was supplied, and every unanchored Next-Change Cost cell says so.
+- [ ] No verdict faults the plan for work that the `## Milestones` table assigns to another milestone.
+- [ ] Where the Summary names an integrated synthesis, every design decision introduced by the steps that name it has a Decision Analysis entry.
 - [ ] The **Research brief** line distinguishes "none found" from "used" — and, when used, records whether references were contributed or the size guard made it read-only.
 
 {{> subagent-briefing}}

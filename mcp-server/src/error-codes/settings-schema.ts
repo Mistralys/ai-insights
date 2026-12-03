@@ -38,7 +38,7 @@ function urlFieldSchema(): z.ZodType<string> {
     try {
       parsed = new URL(value);
     } catch {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must be a valid URL' });
+      ctx.addIssue({ code: 'custom', message: 'must be a valid URL' });
       return;
     }
 
@@ -50,7 +50,7 @@ function urlFieldSchema(): z.ZodType<string> {
     }
 
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: 'must use https://, or http:// only for localhost, 127.0.0.1 or [::1]',
     });
   });
@@ -62,8 +62,8 @@ function isRequired(field: SettingField): boolean {
 }
 
 /** Builds the Zod schema for a single setting field, applying its own type rules, its `default` (when declared), and its `required` flag. */
-function fieldSchema(field: SettingField): z.ZodTypeAny {
-  let schema: z.ZodTypeAny;
+function fieldSchema(field: SettingField): z.ZodType {
+  let schema: z.ZodType;
 
   switch (field.type) {
     case 'string':
@@ -123,8 +123,8 @@ function fieldSchema(field: SettingField): z.ZodTypeAny {
  * - A field's `default` is applied by Zod when the value is absent.
  * - `url` fields enforce the loopback-only `http://` exception described above.
  */
-export function buildSettingsSchema(fields: readonly SettingField[]): z.ZodObject<Record<string, z.ZodTypeAny>> {
-  const shape: Record<string, z.ZodTypeAny> = {};
+export function buildSettingsSchema(fields: readonly SettingField[]): z.ZodObject<Record<string, z.ZodType>> {
+  const shape: Record<string, z.ZodType> = {};
   for (const field of fields) {
     shape[field.key] = fieldSchema(field);
   }
