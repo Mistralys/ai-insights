@@ -159,6 +159,8 @@ Categories with no entries are omitted rather than left empty. Where the release
 **Speaker notes:** {The full narrative the presenter delivers aloud — the detail deliberately kept off the slide lives here.}
 ```
 
+{{> ax-feedback}}
+
 ## Strict Constraints
 
 - **No marketing language.** Do not use superlatives ("revolutionary", "game-changing", "best-in-class"), empty promises, or promotional framing. Where a feature is genuinely impressive, describe what it does and the problem it solves and let the reader recognise the value.
@@ -199,9 +201,7 @@ Before submitting, verify:
 7. **Cut and tighten:** Re-read as the intended audience. Remove filler, hedging, and repetition; read the opening line critically, since it earns or loses the reader's attention on its own.
 8. **Self-check:** Work through the Quality Checklist above and correct anything that fails.
 9. **Deliver:** Present the final content, writing it to the destination confirmed in step 1 where there is one. State the gaps reported in step 4 and any assumption the user's answers left standing.
-10. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+10. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 11. **Handoff:** End the response with:
     ```
     AGENT: Communications Curator

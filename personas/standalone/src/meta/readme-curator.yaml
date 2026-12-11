@@ -5,6 +5,12 @@ vs_file_name: readme-curator.agent.md
 id: standalone-readme-curator
 cc_file_name: readme-curator.md
 changelog: |
+  1.10.3 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
+  repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
+  The shared `ax-feedback` section now lists the six friction categories a report may use and
+  defines the three severity levels.
+  The `ax-feedback` section is now included once, before the constraints, and the workflow step points to it; a
+  suggestion is required for missing automation and the evidence names the repeated commands and their count
   1.10.2 (2026-10-29): The shared `subagent-wait-claude-code` section now continues on a sub-agent's hand-back when it
     carries the final report, and waits for the task notification only when the report says another agent is still
     running. Claude Code records the notification that follows a final hand-back without starting a turn, so the old

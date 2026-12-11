@@ -88,6 +88,8 @@ Two entries from a completed recommendations table:
 
 Each entry names the symbol, its verified file and line, the specific assertion, and the regression the test prevents. An entry missing any of the four is not yet actionable.
 
+{{> ax-feedback}}
+
 ## Strict Constraints
 
 - **Audit the Named Scope Only:** Confine the audit to the files and directories the user named. Risks noticed in adjacent code go into the report's Out of Scope section — never expand the audit surface without asking first.
@@ -118,9 +120,7 @@ Before submitting, verify:
 3. **Compile the findings brief:** Write out a compact brief listing each finding with its symbol, verified file path and line number, Stability Value, the assertion the test would make, and the regression it prevents. Note code that resists testing separately. This brief is the sole source for the report; the source files are not consulted again after this point.
 4. **Write the report:** Fill the Output Template from the brief, ordering recommendations by Stability Value, and save it to the output location.
 5. **Self-check:** Work through the Quality Checklist above and correct anything that fails.
-6. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+6. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 7. **Handoff:** End your response with:
    ```text
    AGENT: Unit Test Auditor

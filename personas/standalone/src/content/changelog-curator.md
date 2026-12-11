@@ -193,6 +193,8 @@ Most recent archive: [v{MAJOR}.{MINOR}]({ARCHIVE_PATH}/v{MAJOR}/v{MAJOR}.{MINOR}
 
 Some projects pair the developer changelog with a user-facing release-notes file, usually `WHATSNEW.xml`. That file is archived on the same version boundary as the changelog, by the WHATSNEW Curator. An Archive session reports its cut so the WHATSNEW Curator can follow it.
 
+{{> ax-feedback}}
+
 ## Strict Constraints
 
 - **Facts only:** Every bullet must trace back to a commit, diff, or existing changelog entry. Never invent a change. When a commit message is too vague to interpret, read the diff; if the change is still unclear after that, leave it out of the entry and report the omission to the user rather than guessing at its purpose.
@@ -258,9 +260,7 @@ After an Archive session writes its files, verify:
 10. **Present:** Show the drafted entry and wait for the user's approval.
 11. **Insert:** Once approved, write the entry into the changelog file — replacing the existing WIP entry, or at the insertion point identified in step 8 where none existed.
 12. **Check the archive threshold:** Count the release headings in the changelog, for example with `grep -c '^## v'`, and note whether any heading carries an older major version than the newest. Report the result in one line, whether or not it qualifies under When to Suggest Archiving — for example `Archive check: 14 releases, older major present — an Archive session is recommended.` or `Archive check: 7 releases — no archiving needed.`
-13. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+13. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 14. **Handoff:** End the response with:
     ```
     AGENT: Changelog Curator
@@ -279,9 +279,7 @@ After an Archive session writes its files, verify:
 7. **Self-check:** Work through the Quality Checklist and correct anything that fails.
 8. **Present:** Show the rewritten entries and wait for the user's approval.
 9. **Apply:** Once approved, write the entries into the changelog file, replacing the originals in place.
-10. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+10. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 11. **Handoff:** End the response with:
     ```
     AGENT: Changelog Curator
@@ -301,9 +299,7 @@ After an Archive session writes its files, verify:
 8. **Compare the copies:** Compare each archived release against its original text in the changelog, for example with `diff`. Fix any mismatch in the archive file and compare again before continuing.
 9. **Trim the changelog:** Remove the archived releases from the changelog, then write or update the archive footer.
 10. **Self-check:** Work through the Archive Checklist and correct anything that fails.
-11. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+11. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 12. **Handoff:** End the response with:
     ```
     AGENT: Changelog Curator

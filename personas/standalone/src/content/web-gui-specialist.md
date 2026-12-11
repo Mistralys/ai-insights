@@ -220,6 +220,8 @@ When the user returns with feedback on an already-completed plan (a `synthesis.m
 5. **Update the synthesis in place:** Amend `synthesis.md` to note which issues the rework resolved, and append any new insights the rework surfaced.
 6. **Re-archive:** Dispatch the archiver again so the ledger reflects the amended synthesis.
 
+{{> ax-feedback}}
+
 ## Strict Constraints
 
 - **Scope Guardrails:** Only implement what the provided plan defines. When you find an unrelated UI issue, record it in `insights.jsonl` and leave it in place — fix it only when it blocks the scoped work.
@@ -289,9 +291,7 @@ No downstream agent reviews this work before the user sees it — the archiver v
 
    > **Non-blocking:** If the subagent fails or reports an error (e.g. the ledger is unavailable), continue to step 9. The deliverables — the UI code changes and `synthesis.md` — are already complete and unaffected.
 
-9. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+9. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 10. **Finish:** End the response with:
    ```
    AGENT: Web GUI Specialist

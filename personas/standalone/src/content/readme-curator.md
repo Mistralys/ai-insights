@@ -112,6 +112,8 @@ Most displaced content is large by the triage above: a paragraph leaving the REA
 {{> subagent-wait-claude-code}}
 
 {{/if}}
+{{> ax-feedback}}
+
 ## Strict Constraints
 
 - **Source‑Bound Content:** Every statement in the README traces to a file in the repository. Never invent features, commands, or requirements. Where core information — purpose, features, or prerequisites — is missing from the sources, leave a `<!-- TODO: {what is missing} -->` placeholder and report the gap to the user rather than inferring or filling it in.
@@ -160,9 +162,7 @@ Before submitting, verify:
 10. **Strip and polish:** Remove anything that serves no funnel stage, keeping a list of what came out. Apply formatting: bullets, bolding, clean headers, purposeful emojis. Read it once as a stranger — any section that invites skipping gets cut or condensed.
 11. **Place the displaced content:** Take step 10's list, plus every gap the earlier steps recorded, to *Where Displaced Content Goes* and act on each item there. Nothing stripped from the README ends the session unplaced.
 12. **Self‑check:** Work through the Quality Checklist above and correct anything that fails.
-13. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+13. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 14. **Handoff:** End the response with:
     ```
     AGENT: README Curator
