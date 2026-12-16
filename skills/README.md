@@ -88,7 +88,7 @@ Built skill files in `dist/` are deployed with `scripts/publish-skills.js`. Each
 | `node scripts/publish-skills.js --check` | Read-only check of the local scope: exits 0 when the tracked output matches a fresh build, otherwise exits 1 listing each stale, missing or orphaned file. Needs `dist/` from `build-skills.js`; combines only with `--scope local`. |
 | `node scripts/cli.js publish-skills` | Full pipeline: build then publish. |
 | `node scripts/cli.js sync-personas` (menu action `p`) | Combined publish action: a checkbox selector offers Personas, Skills - Global and Skills - Local; the selection is remembered. `--parts personas,skills-global,skills-local` (or `all`) skips the prompt and is required outside a terminal. |
-| `node scripts/cli.js publish-skills -- --dry-run` | Full pipeline in dry-run mode: build (check only) then preview deployment. The wrapper forwards only `--dry-run`; pass `--scope` and `--check` to `publish-skills.js` directly. |
+| `node scripts/cli.js publish-skills [--scope local\|global\|all] [--check] [--dry-run] [--strict]` | Full pipeline: build then publish. The wrapper parses these flags itself, so `--dry-run` builds in check mode and previews the deployment, and `--check` builds for real and verifies the published local output. |
 
 Catalog errors (for example an invalid `scope` value) stop the publish with exit 1 before anything is written; agent-reference warnings do not.
 
