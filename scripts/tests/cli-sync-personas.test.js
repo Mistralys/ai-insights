@@ -121,6 +121,11 @@ describe('scripts/cli.js skills commands', () => {
     });
 
     it('previews only the persona sync for --parts personas --dry-run', () => {
+      // The generated persona directories are gitignored, and a dry-run build
+      // writes nothing, so the preview sync exits 1 on a clean checkout (CI)
+      // until a real build has produced them. Build them like the skills above.
+      const build = spawnSync('node', [path.join(REPO, 'scripts', 'build-personas.js')], { cwd: REPO, encoding: 'utf8' });
+      expect(build.status).toBe(0);
       const r = run('--parts', 'personas', '--dry-run');
       expect(r.status).toBe(0);
     });
