@@ -1,6 +1,10 @@
 # Personas Changelog
 
-## v3.42.0 - **WIP; UNRELEASED**
+## v3.42.0 - Friction Reporting Rework in AX Feedback
+
+**Agents now report workarounds that a script could automate.** The AX Feedback section lists the
+friction categories and severity levels a report may use, and appears once per persona instead of
+once per mode workflow.
 
 - Shared: AX Feedback now asks agents to report workarounds a script could automate.
 - Shared: AX Feedback now lists the friction categories and severity levels a report may use.
