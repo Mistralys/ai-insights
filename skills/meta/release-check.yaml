@@ -1,0 +1,6 @@
+name: release-check
+description: "Branch-aware readiness check for the ai-insights workspace. On main it is a release check, run before creating a release: version sync, workflow manifest, persona lock file, persona and skills freshness, MCP server, orchestrator and workspace-root tests, ruff, dependency advisories, finalized changelogs, tag gap, release automation input and Git state. On any other branch it is a pre-merge check: the same quality gates plus merge conflicts against main, the branch changelog entry, generated-file policy and documentation updates. Use when: preparing a release, verifying release readiness, checking whether a feature branch is ready to merge."
+scope: local
+changelog: |
+  1.1.0 (2026-12-11): Branch-aware: the current branch selects a release check (main) or a pre-merge check (any other branch). Added merge-readiness, branch changelog, generated-file policy and documentation checks for branches; release-only generated-output freshness, module changelog and release-automation checks for main; dependency advisories in both. Skills freshness now runs the CI commands; ruff covers tests/ as CI does.
+  1.0.0 (2026-11-23): Adopted into the skills build from the hand-maintained .github/skills/release-check/SKILL.md; unscoped tag format, no hardcoded test counts, workspace-root tests, WIP-marker and skills-freshness checks.

@@ -152,3 +152,9 @@ jobs:
 
       - name: Verify persona build (note_only regression guard)
         run: node scripts/build-personas.js --check
+
+      - name: Build all skills (strict agent check)
+        run: node scripts/build-skills.js --strict
+
+      - name: Verify published local skills are fresh
+        run: node scripts/publish-skills.js --check

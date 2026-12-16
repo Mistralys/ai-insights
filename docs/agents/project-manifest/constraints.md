@@ -115,7 +115,7 @@ Older releases are moved out of each changelog by the Changelog Curator's **Arch
 | `orchestrator/changelog.md` | `docs/changelog-history/orchestrator/` | `../docs/changelog-history/orchestrator` |
 | `personas/changelog.md` | `docs/changelog-history/personas/` | `../docs/changelog-history/personas` |
 
-- **Separate sessions.** Archiving never happens during release preparation; run the [archive prompt](../../../.github/prompts/changelog-archive.prompt.md) as its own session, one changelog at a time.
+- **Separate sessions.** Archiving never happens during release preparation; run the `insights-changelog-archive` skill as its own session, one changelog at a time.
 - **Verbatim moves.** Archived releases are copied unchanged; wording problems are handled in a separate Rewrite session.
 - **Align the cut.** Module cuts should land near the root cut, using the module versions in the root entries' blockquote lines as the guide, so the live files tell the same period.
 - **Footer stays last.** The archive footer is the last block of each changelog. `scripts/extract-changelog-entry.js` and the personas build only read the topmost entry, so the footer does not affect them.
@@ -134,6 +134,6 @@ Step 2 — Root changelog
     → Assign the next SemVer version
 ```
 
-### Prompt Template
+### Skills
 
-See the [Changelog Workflow](../../references/development.md#changelog-workflow) section of the Developer Guide for the copy-paste prompt template.
+The changelog workflow is available as two local skills that delegate to the Changelog Curator: [`insights-changelog`](../../../skills/src/insights-changelog.md) and [`insights-changelog-archive`](../../../skills/src/insights-changelog-archive.md). See the [Changelog Workflow](../../references/development.md#changelog-workflow) section of the Developer Guide.

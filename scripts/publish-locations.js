@@ -7,9 +7,14 @@
  * directly by publish-skills.js for skills deployment.
  *
  * Each location defines:
+ *   - id:     Stable identifier (e.g. for clean-agents checkbox rows)
  *   - label:  Human-readable name for display
  *   - dir:    Resolved absolute path to the target directory
  *   - filter: Function to match persona files in that directory
+ *
+ * Home-relative locations come from shared/publish-locations.json (also read by the
+ * MCP server). Local (project-scoped) skill locations are repo-relative and are
+ * defined only in this module: they are never added to that JSON file.
  */
 
 import path from 'path';
@@ -95,16 +100,54 @@ function getClaudeCodeSkillsDir() {
 }
 
 /**
+ * Determine the local (project-scoped) VS Code skills directory.
+ * @param {string} repoRoot Absolute path of the repository root.
+ * @returns {string} Path to <repoRoot>/.github/skills
+ */
+function getLocalVSCodeSkillsDir(repoRoot) {
+  return path.join(repoRoot, '.github', 'skills');
+}
+
+/**
+ * Determine the local (project-scoped) Claude Code skills directory.
+ * @param {string} repoRoot Absolute path of the repository root.
+ * @returns {string} Path to <repoRoot>/.claude/skills
+ */
+function getLocalClaudeCodeSkillsDir(repoRoot) {
+  return path.join(repoRoot, '.claude', 'skills');
+}
+
+/**
+ * Resolve the skill target directories for a publish scope.
+ * @param {'local'|'global'} scope
+ * @param {string} [repoRoot] Required for the 'local' scope.
+ * @returns {{vscode: string, claude: string}}
+ * @throws {Error} On an unknown scope, or a 'local' scope without a repo root.
+ */
+function getSkillTargetDirs(scope, repoRoot) {
+  if (scope === 'global') {
+    return { vscode: getVSCodeSkillsDir(), claude: getClaudeCodeSkillsDir() };
+  }
+  if (scope === 'local') {
+    if (typeof repoRoot !== 'string' || repoRoot === '') {
+      throw new Error("getSkillTargetDirs: scope 'local' requires a repoRoot");
+    }
+    return { vscode: getLocalVSCodeSkillsDir(repoRoot), claude: getLocalClaudeCodeSkillsDir(repoRoot) };
+  }
+  throw new Error(`getSkillTargetDirs: unknown scope "${scope}" (expected 'local' or 'global')`);
+}
+
+/**
  * Return all persona publish locations.
  * Adding a new target here automatically makes it available to both
  * sync-personas (deploy) and cli.js clean-agents (cleanup).
  *
- * @returns {Array<{label: string, dir: string, filter: (filename: string) => boolean}>}
+ * @returns {Array<{id: string, label: string, dir: string, filter: (filename: string) => boolean}>}
  */
 function getPublishLocations() {
   return [
-    { label: 'VS Code agents',     dir: getVSCodeAgentsDir(),     filter: (f) => f.endsWith('.agent.md') },
-    { label: 'Claude Code agents', dir: getClaudeCodeAgentsDir(), filter: (f) => f.endsWith('.md') },
+    { id: 'vscode-agents',      label: 'VS Code agents',     dir: getVSCodeAgentsDir(),     filter: (f) => f.endsWith('.agent.md') },
+    { id: 'claude-code-agents', label: 'Claude Code agents', dir: getClaudeCodeAgentsDir(), filter: (f) => f.endsWith('.md') },
   ];
 }
 
@@ -114,5 +157,8 @@ export {
   getCopilotMcpConfigPath,
   getClaudeCodeAgentsDir,
   getClaudeCodeSkillsDir,
+  getLocalVSCodeSkillsDir,
+  getLocalClaudeCodeSkillsDir,
+  getSkillTargetDirs,
   getPublishLocations,
 };
