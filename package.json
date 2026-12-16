@@ -1,6 +1,6 @@
 {
   "name": "ai-insights-workspace",
-  "version": "2.17.0",
+  "version": "2.18.0",
   "private": true,
   "type": "module",
   "description": "Workspace root — dev tooling for scripts/ test suite",
@@ -12,7 +12,7 @@
     "test:scripts": "vitest run scripts/tests/"
   },
   "dependencies": {
-    "@mistralys/cli-menu": "^1.1.0"
+    "@mistralys/cli-menu": "^1.2.0"
   },
   "bin": {
     "ai-insights": "./scripts/cli.js",

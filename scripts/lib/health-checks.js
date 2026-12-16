@@ -388,7 +388,7 @@ export const HEALTH_CHECKS = [
         proc.on('error', () => resolve(false));
       });
     },
-    fix: 'node scripts/cli.js sync-personas',
+    fix: 'node scripts/cli.js sync-personas --parts personas',
   },
 
 ];

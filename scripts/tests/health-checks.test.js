@@ -81,6 +81,13 @@ describe('HEALTH_CHECKS registry', () => {
   });
 });
 
+describe('personas-fresh fix hint', () => {
+  it('points at the personas-only publish part', () => {
+    const check = HEALTH_CHECKS.find(c => c.id === 'personas-fresh');
+    expect(check.fix).toBe('node scripts/cli.js sync-personas --parts personas');
+  });
+});
+
 // ─── AC-2: instant-tier detect() returns plain boolean ───────────────────────
 
 describe('instant-tier detect() functions', () => {

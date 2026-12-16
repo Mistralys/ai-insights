@@ -65,7 +65,7 @@ async function main() {
 
   if (agents.length === 0) {
     console.error(
-      `No personas found in ${agentsDir}.\nRun "ai-insights sync-personas" (or "./menu.sh sync-personas") to deploy them first.`,
+      `No personas found in ${agentsDir}.\nRun "ai-insights sync-personas --parts personas" (or "./menu.sh sync-personas --parts personas") to deploy them first.`,
     );
     process.exit(1);
     return;

@@ -69,7 +69,7 @@ Exits 1 on the library's warning-severity validation results as well as its erro
 node scripts/sync-personas.js
 ```
 
-**Build everything + sync to a specific IDE only (`--target` selects deploy steps, not what is built; `claude-code` also syncs `.claude/skills/`):**
+**Build everything + sync to a specific IDE only (`--target` selects deploy steps, not what is built):**
 ```bash
 node scripts/sync-personas.js --target vscode
 node scripts/sync-personas.js --target claude-code

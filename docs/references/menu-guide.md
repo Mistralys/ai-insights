@@ -41,17 +41,17 @@ The **Doctor** command runs a fuller set of checks including dependency freshnes
 
 | Item | Command | Description |
 |------|---------|-------------|
-| **Sync personas** | `sync-personas` | Build persona files and deploy to VS Code and Claude Code |
+| **Publish personas & skills** (`p`) | `sync-personas` | Opens a checkbox submenu (Personas, Skills - Global, Skills - Local, each with its item count) and publishes what you tick. The selection is remembered per checkout in `.cli-state.json`; confirming an empty selection (or cancelling) publishes nothing. `--parts <ids>` skips the submenu and is required in a non-interactive shell (ids: `personas`, `skills-global`, `skills-local`; `--parts all` selects every part). `--target` and `--custom-path` apply to the personas part only |
 | **Launch an agent** | `agent` | Pick a deployed persona from a type-to-filter list and launch it with `claude --agent`, from your current directory — or select the pinned "Resume a previous session" row above the personas to open Claude Code's own `claude --resume` session picker instead. A pinned "Skip permission prompts" toggle row sits below it: Enter flips it in place (nothing launches), and while on, every launch gets `--dangerously-skip-permissions` and a ⚠ warning shows on the instructions line. It starts off on every invocation and persists across loop-backs. The picker clears the screen on open and reopens automatically once the `claude` session exits, so switching agents (or resuming a session) is a continuous loop — press Escape/Ctrl+C (or submit empty input) at the picker to return to this menu |
 | **Package personas** | `package-personas` | Build and ZIP standalone personas for distribution |
-| **Clean agent folder** | `clean-agents` | Remove persona files from all publish locations |
+| **Clean agent folder** | `clean-agents` | Remove persona files from the publish locations you pick in a checkbox submenu (none pre-checked; a `[y/N]` confirmation follows) |
 
 ### Skills
 
 | Item | Command | Description |
 |------|---------|-------------|
 | **Build skills** | `build-skills` | Compile skill source files to `dist/vscode-skills/` and `dist/claude-skills/` |
-| **Publish skills** | `publish-skills` | Build and deploy skills to `~/.copilot/skills/` and `~/.claude/skills/` |
+| **Publish skills** | `publish-skills` | Build and deploy skills: local-scope skills into this repository (tracked output), global-scope skills into `~/.copilot/skills/` and `~/.claude/skills/`. Flags: `--scope local\|global\|all`, `--check` (verify the published local output is current), `--dry-run`, `--strict` |
 
 ### MCP Server
 
@@ -75,7 +75,7 @@ The **Doctor** command runs a fuller set of checks including dependency freshnes
 | Item | Command | Description |
 |------|---------|-------------|
 | **Doctor** | `doctor` | Full environment health check across all tiers (instant + fast + slow) |
-| **Build & Maintain** | `build-maintain` | Sync module versions and build personas |
+| **Build & Maintain** | `build-maintain` | Sync module versions, build personas, then build skills and publish local scope |
 | **Bundle docs** | `bundle-docs` | Compile NotebookLM and workflow specification doc bundles |
 | **Check version sync** | `check-versions` | Verify that changelog versions match `package.json` / `pyproject.toml` |
 
@@ -93,14 +93,21 @@ Every menu item can be invoked directly without entering the interactive menu:
 ./menu.sh setup                           # interactive setup wizard
 ./menu.sh setup --all                     # non-interactive full setup
 ./menu.sh setup --components mcp-server   # run a specific setup component
-./menu.sh sync-personas                   # build + deploy personas
+./menu.sh sync-personas                   # checkbox submenu: choose personas, global skills, local skills
+./menu.sh sync-personas --parts all       # publish every part without the submenu
+./menu.sh sync-personas --parts personas  # build + deploy personas only
+./menu.sh sync-personas --parts personas --target claude-code   # personas, Claude Code only
+./menu.sh sync-personas --parts skills-local --dry-run          # preview the local skills part
 ./menu.sh agent                           # pick a persona (or resume a session) and launch claude
 ./menu.sh agent --filter <term>           # pre-fill the filter query (now pre-fills on the interactive picker too)
 ./menu.sh agent --skip-permissions        # start the picker with permission prompts skipped (`-- --dangerously-skip-permissions` is absorbed into the same toggle)
 ./menu.sh build-skills                    # compile skill source files
 ./menu.sh build-skills --dry-run          # validate skill outputs without writing to dist/
-./menu.sh publish-skills                  # build + deploy skills to IDE directories
-./menu.sh publish-skills -- --dry-run     # build + preview deployment without writing to IDE directories
+./menu.sh publish-skills                  # build + deploy skills (local into this repo, global into IDE directories)
+./menu.sh publish-skills --scope local    # local skills only (the skills part of `sync-personas --parts skills-local`)
+./menu.sh publish-skills --scope global   # global skills only (equivalent to `--parts skills-global`)
+./menu.sh publish-skills --check          # build, then verify the published local output is current
+./menu.sh publish-skills --dry-run        # build + preview deployment without writing
 ./menu.sh install-mcp                     # register MCP server globally
 ./menu.sh install-mcp --dry-run           # preview changes without writing
 ./menu.sh link-cli                        # npm link — make `ai-insights` available globally
@@ -115,7 +122,7 @@ Every menu item can be invoked directly without entering the interactive menu:
 ./menu.sh clean-agents --force            # remove persona files without confirmation
 ./menu.sh preview-prompts --list          # list available stage names
 ./menu.sh doctor                          # full health check
-./menu.sh build-maintain                  # sync versions + build personas
+./menu.sh build-maintain                  # sync versions + build personas + local skills
 ./menu.sh help                            # list all available commands
 ```
 

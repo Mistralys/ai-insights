@@ -344,7 +344,7 @@ How persona YAML fields map to generated frontmatter output across all targets:
 >
 > VS Code also supports `user-invocable`, `disable-model-invocation`, `target`, and `mcp-servers` on agent files. Claude Code also supports `initialPrompt`, `color`, and additional fields. The full field references are maintained in the `@mistralys/persona-builder` library docs (`docs/target-differences.md`).
 >
-> **Skills** use a cross-platform frontmatter schema ([agentskills.io](https://agentskills.io) standard) — not built by the persona-builder. The ai-insights `.github/skills/` files follow the VS Code skill format, while `.claude/skills/` files follow the Claude Code skill format. Both are documented in the persona-builder's `docs/target-differences.md`.
+> **Skills** use a cross-platform frontmatter schema ([agentskills.io](https://agentskills.io) standard) — built by `scripts/build-skills.js` through the persona-builder with a custom target registry. The ai-insights `.github/skills/` and `.claude/skills/` directories hold local-scope generated output (VS Code and Claude Code skill formats respectively). Both are documented in the persona-builder's `docs/target-differences.md`.
 
 ---
 
@@ -597,7 +597,7 @@ This table is the **normative reference** for which MCP tools belong in each per
 
 The script does not define these; it imports them.
 
-- `getVSCodeAgentsDir()`, `getClaudeCodeAgentsDir()`, `getClaudeCodeSkillsDir()` from `scripts/publish-locations.js` — publish directories (`~/.copilot/agents/`, `~/.claude/agents/`, `~/.claude/skills/`).
+- `getVSCodeAgentsDir()`, `getClaudeCodeAgentsDir()` from `scripts/publish-locations.js` — publish directories (`~/.copilot/agents/`, `~/.claude/agents/`).
 - `parseFrontmatter(filePath) → Object | null` from `scripts/lib/frontmatter.js` — reads all top-level YAML frontmatter fields into a plain object.
 
 ### Functions
@@ -617,11 +617,10 @@ The script does not define these; it imports them.
 | `syncStandaloneClaudeCode` | `(dryRun?: boolean) → void` | Syncs `personas/standalone/claude-code/` → `~/.claude/agents/`; calls `validateSlugModeCCFrontmatter(dir, 'standalone')`; reuses `syncFromDir` with `extractCCFileName` |
 | `syncLedgerSupportVSCode` | `(dryRun?: boolean, customPath?: string \| null) → void` | Syncs `personas/ledger-support/vs-code/` → VS Code agents dir; calls `validateSlugModeVSCodeFrontmatter(dir, 'ledger-support')` |
 | `syncLedgerSupportClaudeCode` | `(dryRun?: boolean) → void` | Syncs `personas/ledger-support/claude-code/` → `~/.claude/agents/`; calls `validateSlugModeCCFrontmatter(dir, 'ledger-support')` |
-| `syncSkills` | `(dryRun?: boolean) → void` | Copies `.claude/skills/` → `~/.claude/skills/` |
 
 ### CLI Behaviour
 
-`main()` first runs `node scripts/build-personas.js` as a child process — with no extra arguments, or with `--dry-run` when the sync gets `--dry-run`. The build always covers every suite and target in `personas/persona-build.config.js`. The sync takes no `--suite`, and silently ignores arguments it does not recognise. Its own `--target` (`vscode` | `claude-code` | `all`, default `all`) selects only which deploy steps run: `vscode` / `all` copies all three suites to the VS Code agents folder (~/.copilot/agents/) (`--custom-path` overrides it); `claude-code` / `all` copies all three suites to `~/.claude/agents/` and then runs `syncSkills()`. Under `--dry-run` nothing is regenerated and nothing is copied; the sync only previews ("Would copy") from the existing output.
+`main()` first runs `node scripts/build-personas.js` as a child process — with no extra arguments, or with `--dry-run` when the sync gets `--dry-run`. The build always covers every suite and target in `personas/persona-build.config.js`. The sync takes no `--suite`, and silently ignores arguments it does not recognise. Its own `--target` (`vscode` | `claude-code` | `all`, default `all`) selects only which deploy steps run: `vscode` / `all` copies all three suites to the VS Code agents folder (~/.copilot/agents/) (`--custom-path` overrides it); `claude-code` / `all` copies all three suites to `~/.claude/agents/`. Under `--dry-run` nothing is regenerated and nothing is copied; the sync only previews ("Would copy") from the existing output.
 
 ### `KNOWN_ROLES` Constant
 
