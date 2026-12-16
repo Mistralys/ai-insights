@@ -415,7 +415,7 @@ async function cmdSyncPersonas(args) {
     log,
     prompt: (items) => runCheckboxPrompt({ title: 'Select what to publish:', items }),
   });
-  if (exitCode !== 0) process.exit(exitCode);
+  if (exitCode !== 0) return exitCode;
   if (promptShown) await waitForKey();
 }
 
@@ -424,7 +424,7 @@ function cmdAgent(args) {
   // menu's own stdin read would otherwise swallow them (see stdin-handoff.js).
   releaseStdinForChild();
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'launch-agent.js'), ...args], { cwd: getOriginalCwd() });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 async function cmdCleanAgents(args) {
@@ -505,22 +505,22 @@ function askCleanInput(question) {
 
 function cmdBuildPersonas(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'build-personas.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdBuildSkills(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'build-skills.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdPublishSkills(args) {
   const code = executePublishPlan(planSkillsRun(parseSkillsRunArgs(args)), { runScript, cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdPackagePersonas(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'package-personas.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 async function cmdGui(args) {
@@ -536,63 +536,63 @@ async function cmdGui(args) {
   const { child, exitCode } = runLongScript('node', [path.join(SCRIPTS_DIR, 'run-gui.js'), ...args], { cwd: WORKSPACE_ROOT });
   child.on('error', (err) => { log(`\u2717 Failed to launch run-gui.js: ${err.message}`, 'red'); process.exit(1); });
   process.once('SIGINT', () => child.kill('SIGINT'));
-  return exitCode.then(code => { process.exit(code); });
+  return exitCode;
 }
 
 async function cmdBuildMaintain(args) {
   const syncCode = runScript('node', [path.join(MCP_SERVER_DIR, 'scripts', 'sync-version.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (syncCode !== 0) process.exit(syncCode);
+  if (syncCode !== 0) return syncCode;
   syncRootVersion();
   syncOrchestratorVersion();
   const buildArgs = args.includes('--suite') ? args : ['--suite', 'all', ...args];
   const buildCode = runScript('node', [path.join(SCRIPTS_DIR, 'build-personas.js'), ...buildArgs], { cwd: WORKSPACE_ROOT });
-  if (buildCode !== 0) process.exit(buildCode);
+  if (buildCode !== 0) return buildCode;
   const rolesCode = runScript('node', [path.join(SCRIPTS_DIR, 'check-known-roles.js')], { cwd: WORKSPACE_ROOT });
-  if (rolesCode !== 0) process.exit(rolesCode);
+  if (rolesCode !== 0) return rolesCode;
   const skillsCode = executePublishPlan(planSkillsRun({ scope: 'local' }), { runScript, cwd: WORKSPACE_ROOT });
-  if (skillsCode !== 0) process.exit(skillsCode);
+  return skillsCode;
 }
 
 function cmdOrchestrator(args) {
   const { child, exitCode } = runLongScript('node', [path.join(SCRIPTS_DIR, 'run-orchestrator.js'), ...args], { cwd: WORKSPACE_ROOT });
   child.on('error', (err) => { log(`\u2717 Failed to launch run-orchestrator.js: ${err.message}`, 'red'); process.exit(1); });
   process.once('SIGINT', () => child.kill('SIGINT'));
-  return exitCode.then(code => { process.exit(code); });
+  return exitCode;
 }
 
 function cmdPreflight(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'preflight-orchestrator.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdPreviewPrompts(args) {
   const code = runScript(venvBin('python'), [path.join(SCRIPTS_DIR, 'preview-prompts.py'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdCheckRoles() {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'check-known-roles.js')], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdCheckVersions() {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'check-version-sync.js')], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdBundleDocs(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'bundle-docs.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdGenerateOverview(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'generate-agents-overview.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdGeneratePersonaAudit(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'generate-persona-audit.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdGitHooks() {
@@ -613,9 +613,7 @@ async function cmdDoctor() {
       }
     }
   }
-  if (anyFailed) {
-    process.exit(1);
-  }
+  return anyFailed ? 1 : 0;
 }
 
 async function cmdInstallMcp(args) {
@@ -645,7 +643,7 @@ async function cmdLinkCli() {
     } else {
       log('  \u2717 npm link failed', 'red');
       if (output) log(`       ${output}`, 'dim');
-      process.exit(1);
+      return 1;
     }
   }
   await waitForKey();
@@ -653,33 +651,33 @@ async function cmdLinkCli() {
 
 function cmdReadLog(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'read-log.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdExtractDialogue(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'extract-dialogue.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdImportStandalone(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'import-standalone.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdKillOrchestrator(args) {
 
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'kill-orchestrator.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdAuditOrchestrator(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'audit-orchestrator.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 function cmdBackfillDuration(args) {
   const code = runScript('node', [path.join(SCRIPTS_DIR, 'backfill-duration.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+  return code;
 }
 
 // ─── Store command group ──────────────────────────────────────────────────────
@@ -712,7 +710,7 @@ async function cmdStore(args) {
       const result = storeInit({ ledgerRoot });
       if (!result.ok) {
         log(`  ${C.red('✗')} ${result.reason}`, 'red');
-        process.exit(1);
+        return 1;
       }
       log(`  ${C.green('✓')} stores.json created at ${result.configPath}`);
       log(`    Default store → ${result.config.stores[0].path}`);
@@ -723,12 +721,12 @@ async function cmdStore(args) {
       const [id, storePath] = rest;
       if (!id || !storePath) {
         log('  Usage: store add <id> <path>', 'red');
-        process.exit(1);
+        return 1;
       }
       const result = storeAdd({ id, storePath });
       if (!result.ok) {
         log(`  ${C.red('✗')} ${result.reason}`, 'red');
-        process.exit(1);
+        return 1;
       }
       log(`  ${C.green('✓')} Store '${result.id}' added → ${result.path}`);
       break;
@@ -736,11 +734,11 @@ async function cmdStore(args) {
 
     case 'remove': {
       const [id] = rest;
-      if (!id) { log('  Usage: store remove <id>', 'red'); process.exit(1); }
+      if (!id) { log('  Usage: store remove <id>', 'red'); return 1; }
       const result = storeRemove({ id });
       if (!result.ok) {
         log(`  ${C.red('✗')} ${result.reason}`, 'red');
-        process.exit(1);
+        return 1;
       }
       if (result.warned) {
         log(`  ${C.yellow('⚠')} Store '${id}' removed from stores.json.`, 'yellow');
@@ -755,7 +753,7 @@ async function cmdStore(args) {
       const result = await storeList();
       if (!result.ok) {
         log(`  ${C.red('✗')} Failed to load stores.json.`, 'red');
-        process.exit(1);
+        return 1;
       }
       printStoreList(result.stores, result.default_store);
       break;
@@ -763,11 +761,11 @@ async function cmdStore(args) {
 
     case 'default': {
       const [id] = rest;
-      if (!id) { log('  Usage: store default <id>', 'red'); process.exit(1); }
+      if (!id) { log('  Usage: store default <id>', 'red'); return 1; }
       const result = storeSetDefault({ id });
       if (!result.ok) {
         log(`  ${C.red('✗')} ${result.reason}`, 'red');
-        process.exit(1);
+        return 1;
       }
       log(`  ${C.green('✓')} Default store set to '${result.default_store}'.`);
       break;
@@ -777,7 +775,7 @@ async function cmdStore(args) {
       const result = storeConflicts();
       if (!result.ok) {
         log(`  ${C.red('✗')} Failed to detect conflicts.`, 'red');
-        process.exit(1);
+        return 1;
       }
       if (result.conflicts.length === 0) {
         log(`  ${C.green('✓')} No conflicts — each repository is registered in exactly one store.`);
@@ -800,7 +798,7 @@ async function cmdStore(args) {
       const result = storeStatus();
       if (!result.ok) {
         log(`  ${C.red('✗')} Failed to retrieve store status.`, 'red');
-        process.exit(1);
+        return 1;
       }
       if (result.statuses.length === 0) {
         log('  No stores configured.', 'dim');
@@ -833,12 +831,12 @@ async function cmdStore(args) {
           const [repoName, storeId] = repoRest;
           if (!repoName || !storeId) {
             log('  Usage: store repo add <repo-name> <store-id>', 'red');
-            process.exit(1);
+            return 1;
           }
           const result = storeRepoAdd({ repoName, storeId });
           if (!result.ok) {
             log(`  ${C.red('✗')} ${result.reason}`, 'red');
-            process.exit(1);
+            return 1;
           }
           log(`  ${C.green('✓')} Repository '${result.repoName}' added to store '${result.storeId}'.`);
           break;
@@ -848,12 +846,12 @@ async function cmdStore(args) {
           const [repoName, targetStoreId] = repoRest;
           if (!repoName || !targetStoreId) {
             log('  Usage: store repo move <repo-name> <target-store-id>', 'red');
-            process.exit(1);
+            return 1;
           }
           const result = storeRepoMove({ repoName, targetStoreId });
           if (!result.ok) {
             log(`  ${C.red('✗')} ${result.reason}`, 'red');
-            process.exit(1);
+            return 1;
           }
           log(`  ${C.green('✓')} Repository '${result.repoName}' moved from '${result.fromStoreId}' → '${result.toStoreId}'.`);
           break;
@@ -863,7 +861,7 @@ async function cmdStore(args) {
           const result = storeRepoList();
           if (!result.ok) {
             log(`  ${C.red('✗')} Failed to load repo list.`, 'red');
-            process.exit(1);
+            return 1;
           }
           if (result.repos.length === 0) {
             log('  No repositories registered in any store.', 'dim');
@@ -878,14 +876,14 @@ async function cmdStore(args) {
 
         default:
           log(`  Unknown repo subcommand '${repoSub ?? ''}'. Use: store repo add|move|list`, 'red');
-          process.exit(1);
+          return 1;
       }
       break;
     }
 
     default:
       log(`  Unknown store subcommand '${sub ?? ''}'. Use: store init|add|remove|list|default|conflicts|status|repo`, 'red');
-      process.exit(1);
+      return 1;
   }
 }
 
@@ -911,14 +909,14 @@ async function cmdOrchestratorTests(args) {
       log('  MCP server dist is stale — rebuilding…', 'dim');
       if (sh(NPM, ['run', 'build'], { cwd: MCP_SERVER_DIR }) !== 0) {
         log('  ✗ MCP server build failed', 'red');
-        process.exit(1);
+        return 1;
       }
     }
   }
 
   const testArgs = ['-m', 'pytest', 'tests/', '-v', '-m', marker, ...args];
   const code = runScript(pytest, testArgs, { cwd: ORCHESTRATOR_DIR });
-  if (code !== 0) process.exit(code);
+  if (code !== 0) return code;
   await waitForKey();
 }
 
@@ -1155,9 +1153,6 @@ const COMMANDS = [
     label:        'Doctor',
     category:     'Validation & Utilities',
     description:  'Full environment health check (all tiers)',
-    helpVariants: [
-      ['doctor', 'Full environment health check'],
-    ],
     run:          cmdDoctor,
   },
   {

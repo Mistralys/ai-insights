@@ -6,7 +6,7 @@ title: Development Guide
 
 ## Workspace Directory Layout
 
-The root `package.json` depends on `@mistralys/cli-menu` (currently `^1.1.0` from npm).
+The root `package.json` depends on `@mistralys/cli-menu` (currently `^1.2.0` from npm).
 
 For **local development** of `cli-menu` alongside `ai-insights`, clone it as a sibling directory and switch the dependency to a `file:` path:
 

@@ -9,6 +9,8 @@
 - CLI: clean-agents (c) selects locations with a checkbox prompt.
 - CLI: sync-personas (p) now publishes personas and skills via a remembered part selector.
 - CLI: sync-personas needs --parts outside a terminal; --parts personas is the old behaviour.
+- Dependencies: Upgraded `@mistralys/cli-menu` to 1.2.0 (`--help`, `help <command>`, `help --json`, exit codes on errors).
+- CLI: Command handlers return exit codes instead of calling `process.exit`; `doctor` no longer lists twice in help.
 
 ## v2.17.0 - Pipeline Stage Correction and Node 26 (Breaking-XS)
 > mcp v2.14.0 · orchestrator v1.6.0 · personas v3.41.0

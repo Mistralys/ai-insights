@@ -44,7 +44,8 @@ describe('scripts/cli.js skills commands', () => {
   it('cmdPublishSkills runs the shared plan built from the parsed arguments', () => {
     expect(publishBody).toContain('executePublishPlan(planSkillsRun(parseSkillsRunArgs(args))');
     expect(publishBody).toContain('cwd: WORKSPACE_ROOT');
-    expect(publishBody).toContain('process.exit(code)');
+    expect(publishBody).toContain('return code;');
+    expect(publishBody).not.toContain('process.exit');
   });
 
   it('cmdBuildMaintain runs the local skills sequence last, after check-known-roles.js', () => {
@@ -53,7 +54,8 @@ describe('scripts/cli.js skills commands', () => {
     expect(rolesAt).toBeGreaterThan(-1);
     expect(skillsAt).toBeGreaterThan(rolesAt);
     expect(maintainBody).toContain('executePublishPlan(');
-    expect(maintainBody).toMatch(/process\.exit\(skillsCode\)/);
+    expect(maintainBody).toMatch(/return skillsCode;/);
+    expect(maintainBody).not.toContain('process.exit');
   });
 
   it('keeps no publish-skills.js path literal and no runSkillsBuildAndPublish helper', () => {
@@ -78,7 +80,8 @@ describe('scripts/cli.js skills commands', () => {
       expect(body).toContain('runPublishAction(');
       expect(body).toContain("title: 'Select what to publish:'");
       expect(body).toContain('isTTY: isRawModeSupported()');
-      expect(body).toContain('process.exit(exitCode)');
+      expect(body).toContain('if (exitCode !== 0) return exitCode;');
+      expect(body).not.toContain('process.exit');
       expect(body).toMatch(/promptShown\) await waitForKey\(\)/);
       expect(cliSource).toMatch(/runCheckboxPrompt,[\s\S]*isRawModeSupported,[\s\S]*\} from '@mistralys\/cli-menu';/);
     });
