@@ -27,6 +27,8 @@ import {
   checkNodeVersion,
   PreflightError,
   waitForKey,
+  runCheckboxPrompt,
+  isRawModeSupported,
 } from '@mistralys/cli-menu';
 
 import {
@@ -40,6 +42,15 @@ import fs from 'fs';
 import readline from 'readline';
 import { spawnSync } from 'child_process';
 import { getPublishLocations } from './publish-locations.js';
+import {
+  DEFAULT_CLI_STATE_FILE,
+  countPublishParts,
+  executePublishPlan,
+  parseSkillsRunArgs,
+  planSkillsRun,
+  runPublishAction,
+} from './lib/publish-parts.js';
+import { collectCleanTargets, buildCleanPromptItems, selectCleanTargets, formatFileCount } from './lib/clean-agents.js';
 import { install as mcpGlobalInstall, dryRun as mcpGlobalDryRun, shimConfigExists } from './install-mcp-global.js';
 import { isCliLinked, linkCli } from './lib/npm-link.js';
 import {
@@ -389,9 +400,23 @@ const SETUP_COMPONENTS = [
 
 // --- Delegating command functions ---
 
-function cmdSyncPersonas(args) {
-  const code = runScript('node', [path.join(SCRIPTS_DIR, 'sync-personas.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (code !== 0) process.exit(code);
+async function cmdSyncPersonas(args) {
+  const counts = countPublishParts({
+    personasDir: PERSONAS_DIR,
+    skillsDir: path.join(WORKSPACE_ROOT, 'skills'),
+  });
+  const { exitCode, promptShown } = await runPublishAction({
+    args,
+    isTTY: isRawModeSupported(),
+    statePath: path.join(WORKSPACE_ROOT, DEFAULT_CLI_STATE_FILE),
+    counts,
+    runScript,
+    cwd: WORKSPACE_ROOT,
+    log,
+    prompt: (items) => runCheckboxPrompt({ title: 'Select what to publish:', items }),
+  });
+  if (exitCode !== 0) process.exit(exitCode);
+  if (promptShown) await waitForKey();
 }
 
 function cmdAgent(args) {
@@ -404,14 +429,7 @@ function cmdAgent(args) {
 
 async function cmdCleanAgents(args) {
   const force = args.includes('--force');
-  const allTargets = getPublishLocations();
-  for (const target of allTargets) {
-    if (fs.existsSync(target.dir)) {
-      target.files = fs.readdirSync(target.dir).filter(target.filter);
-    } else {
-      target.files = [];
-    }
-  }
+  const allTargets = collectCleanTargets(getPublishLocations());
   const nonEmpty = allTargets.filter(t => t.files.length > 0);
   if (nonEmpty.length === 0) {
     log('\n  No persona files found in any publish location.', 'green');
@@ -424,36 +442,23 @@ async function cmdCleanAgents(args) {
   if (force) {
     targets = nonEmpty;
   } else {
-    console.log('');
-    log('  Select locations to clean:\n');
-    for (let i = 0; i < allTargets.length; i++) {
-      const t = allTargets[i];
-      const num = C.bold(`  [${i + 1}]`);
-      if (t.files.length === 0) {
-        log(`${num} ${C.dim(t.label + ' (empty)')}`);
-      } else {
-        log(`${num} ${t.label} ${C.dim(`(${t.files.length} file${t.files.length === 1 ? '' : 's'})`)}`);
-      }
+    if (process.stdin.isTTY !== true) {
+      log(C.dim('  Not an interactive terminal \u2014 no files deleted. Use --force to delete from every location.'));
+      return;
     }
-    log(C.dim(`\n  Enter numbers separated by commas, or ${C.bold('a')} for all.`));
-    const answer = await askCleanInput('  Selection: ');
-    const trimmed = answer.trim().toLowerCase();
-    if (!trimmed) { log(C.dim('  Cancelled \u2014 no files deleted.')); return; }
-    if (trimmed === 'a') {
-      targets = nonEmpty;
-    } else {
-      const indices = trimmed.split(',')
-        .map(s => parseInt(s.trim(), 10))
-        .filter(n => !isNaN(n) && n >= 1 && n <= allTargets.length);
-      if (indices.length === 0) {
-        log('  Invalid selection \u2014 no files deleted.', 'red');
-        return;
-      }
-      targets = indices.map(i => allTargets[i - 1]).filter(t => t.files.length > 0);
-      if (targets.length === 0) {
-        log('\n  Selected locations are all empty \u2014 nothing to delete.', 'green');
-        return;
-      }
+    // Nothing is pre-checked and nothing is remembered: a bare Enter deletes nothing.
+    const selectedIds = await runCheckboxPrompt({
+      title: 'Select locations to clean:',
+      items: buildCleanPromptItems(allTargets),
+    });
+    if (selectedIds === null || selectedIds.length === 0) {
+      log(C.dim('  Cancelled \u2014 no files deleted.'));
+      return;
+    }
+    targets = selectCleanTargets(selectedIds, allTargets);
+    if (targets.length === 0) {
+      log('\n  Selected locations are all empty \u2014 nothing to delete.', 'green');
+      return;
     }
   }
   let totalFiles = 0;
@@ -461,7 +466,7 @@ async function cmdCleanAgents(args) {
   for (const target of targets) {
     totalFiles += target.files.length;
     log(`  ${C.bold(target.label)} ${C.dim('\u2014 ' + target.dir)}`);
-    log(`  ${target.files.length} file${target.files.length === 1 ? '' : 's'}:`);
+    log(`  ${formatFileCount(target.files.length)}:`);
     for (const file of target.files) {
       log(`    ${C.yellow('\u2022')} ${file}`);
     }
@@ -470,7 +475,7 @@ async function cmdCleanAgents(args) {
   if (!force) {
     const activeCount = targets.filter(t => t.files.length > 0).length;
     const answer = await askCleanInput(
-      `  Delete all ${totalFiles} file${totalFiles === 1 ? '' : 's'} across ${activeCount} location${activeCount === 1 ? '' : 's'}? [y/N] `,
+      `  Delete all ${formatFileCount(totalFiles)} across ${activeCount} location${activeCount === 1 ? '' : 's'}? [y/N] `,
     );
     if (answer.trim().toLowerCase() !== 'y') {
       log(C.dim('  Cancelled \u2014 no files deleted.'));
@@ -509,11 +514,8 @@ function cmdBuildSkills(args) {
 }
 
 function cmdPublishSkills(args) {
-  const buildCode = runScript('node', [path.join(SCRIPTS_DIR, 'build-skills.js'), ...args], { cwd: WORKSPACE_ROOT });
-  if (buildCode !== 0) process.exit(buildCode);
-  const publishArgs = args.includes('--dry-run') ? ['--dry-run'] : [];
-  const publishCode = runScript('node', [path.join(SCRIPTS_DIR, 'publish-skills.js'), ...publishArgs], { cwd: WORKSPACE_ROOT });
-  if (publishCode !== 0) process.exit(publishCode);
+  const code = executePublishPlan(planSkillsRun(parseSkillsRunArgs(args)), { runScript, cwd: WORKSPACE_ROOT });
+  if (code !== 0) process.exit(code);
 }
 
 function cmdPackagePersonas(args) {
@@ -547,6 +549,8 @@ async function cmdBuildMaintain(args) {
   if (buildCode !== 0) process.exit(buildCode);
   const rolesCode = runScript('node', [path.join(SCRIPTS_DIR, 'check-known-roles.js')], { cwd: WORKSPACE_ROOT });
   if (rolesCode !== 0) process.exit(rolesCode);
+  const skillsCode = executePublishPlan(planSkillsRun({ scope: 'local' }), { runScript, cwd: WORKSPACE_ROOT });
+  if (skillsCode !== 0) process.exit(skillsCode);
 }
 
 function cmdOrchestrator(args) {
@@ -937,7 +941,7 @@ const COMMANDS = [
     key:         'b',
     label:       'Build & Maintain',
     category:    'Validation & Utilities',
-    description: 'Sync versions & build personas',
+    description: 'Sync versions, build personas & local skills',
     run:         cmdBuildMaintain,
   },
   {
@@ -970,9 +974,14 @@ const COMMANDS = [
   {
     id:          'sync-personas',
     key:         'p',
-    label:       'Sync personas',
+    label:       'Publish personas & skills',
     category:    'Personas',
-    description: 'Deploy to VS Code & Claude Code',
+    description: 'Choose and deploy personas, global skills and local skills',
+    helpVariants: [
+      ['sync-personas --parts <ids>', 'Skip the selector: personas, skills-global, skills-local or all'],
+      ['sync-personas --parts personas --target <t>', 'Personas only, with --target / --custom-path'],
+      ['sync-personas --dry-run --parts <ids>', 'Preview without writing'],
+    ],
     run:         cmdSyncPersonas,
   },
   {
@@ -1000,7 +1009,7 @@ const COMMANDS = [
     key:         null,
     label:       'Publish skills',
     category:    'Skills',
-    description: 'Build & deploy skills to VS Code and Claude Code',
+    description: 'Build & deploy skills (local skills into this repository, global skills into the home directories)',
     run:         cmdPublishSkills,
   },
   {

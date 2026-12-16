@@ -1,5 +1,15 @@
 # AI Insights Changelog
 
+## v2.18.0 - **WIP; UNRELEASED**
+
+- Scripts: Skills declare a local or global scope; local skills publish into this repository.
+- Scripts: insights-pr-review is a global skill; all other skills are local.
+- Scripts: release-check and the changelog prompts are built skills (insights-changelog[-archive]).
+- Scripts: release-check is branch-aware: a release check on main, a pre-merge check elsewhere.
+- CLI: clean-agents (c) selects locations with a checkbox prompt.
+- CLI: sync-personas (p) now publishes personas and skills via a remembered part selector.
+- CLI: sync-personas needs --parts outside a terminal; --parts personas is the old behaviour.
+
 ## v2.17.0 - Pipeline Stage Correction and Node 26 (Breaking-XS)
 > mcp v2.14.0 · orchestrator v1.6.0 · personas v3.41.0
 

@@ -33,7 +33,7 @@ The root `package.json` declares a `bin` entry that maps the `ai-insights` comma
 ```bash
 npm link          # register symlink (run once, from the ai-insights/ root)
 ai-insights       # opens the interactive menu
-ai-insights sync-personas
+ai-insights sync-personas   # opens the publish submenu; add --parts personas to skip it
 ai-insights doctor
 ai-insights install-mcp --dry-run
 ai-insights agent
@@ -82,7 +82,7 @@ A GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push and pu
 | `orchestrator-tests` | Orchestrator pytest suite (Python 3.11) |
 | `ruff` | Orchestrator source and test linting (`ruff check src/ tests/`) |
 | `manifest-validation` | `shared/workflow-manifest.json` schema + semantic checks |
-| `persona-build-check` | Detects stale generated persona output (`build-personas.js --check`) |
+| `persona-build-check` | Detects stale generated persona output (`build-personas.js --check`) and stale skills (`build-skills.js --strict`, `publish-skills.js --check`) |
 
 Each job fails independently. Every Node.js job reads its version from the root `.nvmrc` (`node-version-file`), so Node 26 is the single minimum. npm and pip dependencies are cached to reduce cold-start times. All GitHub Actions refs are pinned to SHA digests (with inline version-tag comments) for supply-chain hardening. No deployment, artifact publishing, or release steps are included.
 
@@ -97,7 +97,7 @@ Each job fails independently. Every Node.js job reads its version from the root 
 | Script | Menu Equivalent | Purpose |
 |--------|----------------|---------|
 | `node scripts/cli.js` | `./menu.sh` | Interactive command center — menu-driven or direct CLI |
-| `node scripts/sync-personas.js` | `./menu.sh sync-personas` | Build + deploy personas; validate frontmatter |
+| `node scripts/sync-personas.js` | `./menu.sh sync-personas --parts personas` | Build + deploy personas; validate frontmatter (the bare `sync-personas` command is the combined personas-and-skills publish action) |
 | `node scripts/build-personas.js` | (part of setup/build) | Build personas only (no deploy) |
 | `node scripts/build-personas.js --check` | — | Detect stale persona output (non-zero if stale) |
 | `node scripts/check-known-roles.js` | — | Verify role parity between personas and MCP server |
@@ -117,6 +117,6 @@ Each job fails independently. Every Node.js job reads its version from the root 
 
 This workspace uses a **hub-and-spoke changelog model**: each sub-project (`mcp-server/`, `orchestrator/`, `personas/`) has its own `changelog.md`, and the root `changelog.md` summarizes the highlights into versioned, Git-tagged releases. See [Changelog Convention](../agents/project-manifest/constraints.md#changelog-convention) in the hub manifest for the full rules.
 
-When preparing a release, run the [changelog prompt](../../.github/prompts/changelog.prompt.md) — it invokes the **Changelog Curator** agent to generate entries from Git history and update all four changelog files.
+When preparing a release, run the [`insights-changelog` skill](../../skills/src/insights-changelog.md) (`/insights-changelog`) — it invokes the **Changelog Curator** agent to generate entries from Git history and update all four changelog files.
 
-To move older releases out of the changelogs, run the [archive prompt](../../.github/prompts/changelog-archive.prompt.md) as a separate session. Archives live under `docs/changelog-history/`, one sub-folder per changelog (see [Archive Locations](../agents/project-manifest/constraints.md#archive-locations)).
+To move older releases out of the changelogs, run the [`insights-changelog-archive` skill](../../skills/src/insights-changelog-archive.md) (`/insights-changelog-archive`) as a separate session. Archives live under `docs/changelog-history/`, one sub-folder per changelog (see [Archive Locations](../agents/project-manifest/constraints.md#archive-locations)).

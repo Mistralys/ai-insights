@@ -1,0 +1,7 @@
+name: insights-changelog
+description: "Generate changelog entries for all changes since the last Git tag, module changelogs first and then the root changelog, by delegating to the Changelog Curator. Use when: preparing a release, writing changelog entries, finalizing the WIP changelog entry, summarizing changes since the last tag."
+scope: local
+context: fork
+agent: changelog-curator
+changelog: |
+  1.0.0 (2026-11-23): Converted from .github/prompts/changelog.prompt.md

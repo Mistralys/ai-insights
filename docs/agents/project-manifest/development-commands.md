@@ -32,9 +32,11 @@ Run from the workspace root.
 | Typecheck | None (plain JavaScript) |
 | Interactive command center | `node scripts/cli.js`, or `./menu.sh` (macOS, Linux) / `menu.cmd` (Windows) |
 | Build & Maintain | `node scripts/cli.js build-maintain` |
+| Build skills | `node scripts/cli.js build-skills` (`--dry-run`, `--strict`) |
+| Publish skills | `node scripts/cli.js publish-skills` (`--scope local\|global\|all`, `--dry-run`, `--strict`); `node scripts/cli.js publish-skills --check` builds, then verifies the published local output is current |
 | Fetch PR review comments | `node scripts/fetch-pr-review-comments.js [--pr <n>]` from inside the repository under review (needs an authenticated `gh`; `--help` lists the options) |
 
-Build & Maintain syncs the module versions from their changelogs, builds every persona suite, and regenerates the agents overview. The full list of files it writes, and the side effects of the other build commands, is in [Commands That Touch More Than They Generate](generated-artefacts.md#commands-that-touch-more-than-they-generate). The rule for when to run it before a commit is in [Purpose and Branch Policy](generated-artefacts.md#purpose-and-branch-policy).
+Build & Maintain syncs the module versions from their changelogs, builds every persona suite, regenerates the agents overview, then builds skills and publishes local scope. The full list of files it writes, and the side effects of the other build commands, is in [Commands That Touch More Than They Generate](generated-artefacts.md#commands-that-touch-more-than-they-generate). The rule for when to run it before a commit is in [Purpose and Branch Policy](generated-artefacts.md#purpose-and-branch-policy).
 
 ### MCP Server (`mcp-server/`)
 
@@ -83,7 +85,7 @@ The personas module has no test framework and no linter of its own. The build lo
 | Test | The workspace-root `npm test` |
 | Run a single test | `npx vitest run scripts/tests/<file>.test.js` from the workspace root, optionally with `-t "<test name>"` (in Vitest 5, `-t` matches nested names joined with `' > '`, e.g. `-t "suite > test"`). |
 | Lint / typecheck | None (JavaScript CommonJS, no transpilation) |
-| Deploy to IDE agent folders | `node scripts/sync-personas.js` (builds first; see [live-workspace.md](live-workspace.md) for what it overwrites) |
+| Deploy to IDE agent folders | `node scripts/sync-personas.js` or `node scripts/cli.js sync-personas --parts personas` (the bare `sync-personas` command opens the combined personas-and-skills publish submenu, or needs `--parts` outside a terminal; builds first; see [live-workspace.md](live-workspace.md) for what it overwrites) |
 
 ### Orchestrator (`orchestrator/`)
 
@@ -118,6 +120,7 @@ Which checks to run after which kind of change. This section builds on the [Vali
 | **GUI** (`mcp-server/gui/`) | The `mcp-server/` test suite. The GUI is not type-checked by `tsc`, so start it from the DEV workspace with `node scripts/run-gui.js -- --port 3460` (see the [GUI Port Convention](../../../mcp-server/gui/docs/agents/project-manifest/constraints.md), section 23) and exercise the changed view. The repository defines no further manual verification checklist. |
 | **Root script or shared library** (`scripts/`, `scripts/lib/`) | The workspace-root `npm test`, plus a run of the changed script with `--dry-run` or `--check` where it offers one. Update [root-tooling.md](root-tooling.md) and the root `README.md`. |
 | **Orchestrator** (`orchestrator/src/`) | `ruff check src/` and `pytest` in `orchestrator/`. A change to its prompts, persona-file lookups or model slugs also calls for the matching rows of the Dependency Table. |
+| **Skill source** (`skills/meta/`, `skills/src/`, the templates in `scripts/build-skills.js`) | `node scripts/build-skills.js --strict`, `node scripts/publish-skills.js --scope local`, `node scripts/publish-skills.js --check`, the workspace-root `npm test`; commit the regenerated `.github/skills/` and `.claude/skills/` output with the source change. |
 | **Changelog entry or archive** | `node scripts/check-version-sync.js` (module changelog versus package manifest); the personas build warns when the newest `personas/changelog.md` entry is oversized. The rules are in [Changelog Convention](constraints.md#changelog-convention). |
 | **Manifest or documentation only** | No build. |
 

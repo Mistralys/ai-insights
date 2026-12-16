@@ -15,6 +15,7 @@ import os from 'os';
 import path from 'path';
 import {
   generateNameMapping,
+  listPersonaMetaFiles,
   writeNameMapping,
   resolveVersionFromChangelog,
   validateChangelogField,
@@ -369,5 +370,46 @@ describe('writeNameMapping()', () => {
     expect(raw.endsWith('\n')).toBe(true);
     expect(raw.endsWith('\n\n')).toBe(false);
     expect(raw).toContain('\n    "id": "a",');
+  });
+});
+
+// ─── listPersonaMetaFiles() ──────────────────────────────────────────────────
+
+describe('listPersonaMetaFiles()', () => {
+  it('lists ledger files numerically, then non-underscore yaml files of the other suites', () => {
+    const dir = makeTempDir();
+    const meta = (suite) => path.join(dir, suite, 'src', 'meta');
+    for (const f of ['10-ten.yaml', '2-two.yaml', '1-one.yaml', '_shared.yaml', 'notes.txt']) {
+      writeFileAt(path.join(meta('ledger'), f), '');
+    }
+    for (const f of ['b.yaml', 'a.yaml', '_shared.yaml', 'x.md']) {
+      writeFileAt(path.join(meta('standalone'), f), '');
+    }
+    writeFileAt(path.join(meta('ledger-support'), 'c.yaml'), '');
+
+    const result = listPersonaMetaFiles(dir);
+
+    expect(result.map(r => `${r.suite}:${r.file}`).sort((a, b) => a.localeCompare(b)))
+      .toEqual(expect.arrayContaining(['ledger:1-one.yaml', 'standalone:a.yaml', 'ledger-support:c.yaml']));
+    expect(result.filter(r => r.suite === 'ledger').map(r => r.file))
+      .toEqual(['1-one.yaml', '2-two.yaml', '10-ten.yaml']);
+    expect(result.filter(r => r.suite === 'standalone').map(r => r.file).sort()).toEqual(['a.yaml', 'b.yaml']);
+    expect(result.some(r => r.file.startsWith('_'))).toBe(false);
+    expect(result.map(r => r.suite)).toEqual([
+      'ledger', 'ledger', 'ledger', 'standalone', 'standalone', 'ledger-support',
+    ]);
+    expect(result[0].path).toBe(path.join(meta('ledger'), '1-one.yaml'));
+  });
+
+  it('skips a missing non-ledger suite directory', () => {
+    const dir = makeTempDir();
+    writeFileAt(path.join(dir, 'ledger', 'src', 'meta', '1-a.yaml'), '');
+    expect(listPersonaMetaFiles(dir)).toHaveLength(1);
+  });
+
+  it('matches the number of generateNameMapping() entries on the real personas tree', () => {
+    const personasDir = path.resolve(import.meta.dirname, '..', '..', 'personas');
+    const { entries } = generateNameMapping({ personasDir, warn: () => {}, info: () => {} });
+    expect(listPersonaMetaFiles(personasDir)).toHaveLength(entries.length);
   });
 });

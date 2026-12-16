@@ -3,12 +3,24 @@
 /**
  * build-skills.js — build skill output files using a custom TargetRegistry.
  * Uses @mistralys/persona-builder programmatic API with vscode-skill and claude-skill targets.
+ *
+ * Before building, the skill catalog (skills/meta/*.yaml) is validated through
+ * runBuildChecks(): an invalid catalog (error) exits 1 without touching dist/.
+ * Agent-reference warnings do not fail the build unless --strict is set; notes
+ * (e.g. the skipped agent check) are informational and never fail it.
+ *
+ * Both frontmatter templates emit a "generated" marker directly after the
+ * frontmatter. It is the ownership proof publish-skills.js relies on when it
+ * cleans up orphaned published skills.
+ *
  * Usage: node scripts/build-skills.js [--check] [--dry-run] [--strict]
  */
 
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
+import { runBuildChecks } from './lib/build-checks.js';
+import { loadSkillCatalog, catalogCheckDescriptors } from './lib/skill-catalog.js';
 
 const _require = createRequire(import.meta.url);
 
@@ -23,6 +35,9 @@ const { build, TargetRegistry } = _require(LIB);
 const CHECK  = process.argv.includes('--check') || process.argv.includes('--dry-run');
 const STRICT = process.argv.includes('--strict');
 
+// Marker placed directly after the frontmatter of every built skill.
+const GENERATED_MARKER = '<!-- Generated from skills/src/{{name}}.md by scripts/build-skills.js. Edit the source, then run: node scripts/cli.js publish-skills -->';
+
 // Frontmatter templates for skill targets.
 // VS Code skills: name, description, and optional argument-hint only.
 // context/agent are not emitted for VS Code (VS Code doesn't use context: fork).
@@ -30,15 +45,18 @@ const VSCODE_SKILL_FRONTMATTER = `---
 name: {{name}}
 description: "{{description}}"
 {{#if argument_hint}}argument-hint: "{{argument_hint}}"
-{{/if}}---`;
+{{/if}}---
+${GENERATED_MARKER}`;
 
-// Claude Code skills: name, description, plus optional context and agent.
+// Claude Code skills: name, description, plus optional argument-hint, context and agent.
 const CLAUDE_SKILL_FRONTMATTER = `---
 name: {{name}}
 description: "{{description}}"
-{{#if context}}context: {{context}}
+{{#if argument_hint}}argument-hint: "{{argument_hint}}"
+{{/if}}{{#if context}}context: {{context}}
 {{/if}}{{#if agent}}agent: {{agent}}
-{{/if}}---`;
+{{/if}}---
+${GENERATED_MARKER}`;
 
 // Custom registry — do not register on defaultRegistry (reserved for persona targets).
 const skillRegistry = new TargetRegistry();
@@ -56,6 +74,17 @@ skillRegistry.register({
     defaultFrontmatter: CLAUDE_SKILL_FRONTMATTER,
     contextFlags:       { target_claude_skill: true },
 });
+
+// Catalog validation: runs before anything is built or cleared.
+const catalog = loadSkillCatalog();
+for (const note of catalog.notes) {
+    console.log(`[build-skills] ${note}`);
+}
+const checkResult = await runBuildChecks(catalogCheckDescriptors(catalog));
+if (checkResult.errorCount > 0 || (STRICT && checkResult.warningCount > 0)) {
+    console.error('[build-skills] Skill catalog checks failed; nothing was built.');
+    process.exit(1);
+}
 
 // Output directories
 const OUT_VSCODE  = path.join(DIST, 'vscode-skills');

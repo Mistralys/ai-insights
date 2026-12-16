@@ -1,7 +1,13 @@
 ---
-agent: Changelog Curator v1.5.0
-description: Archive older releases from the workspace changelogs into docs/changelog-history/.
+name: insights-changelog-archive
+description: "Archive older releases from the workspace changelogs into docs/changelog-history/ by delegating to the Changelog Curator in Archive mode. Use when: a changelog has grown long, archiving old releases, trimming changelog.md, moving older versions into the changelog history."
+argument-hint: "[changelog files to archive; default: all four]"
+context: fork
+agent: changelog-curator
 ---
+<!-- Generated from skills/src/insights-changelog-archive.md by scripts/build-skills.js. Edit the source, then run: node scripts/cli.js publish-skills -->
+
+# Archive Changelogs
 
 Run the Changelog Curator in **Archive** mode on the changelog(s) named in the request — by default all four: `changelog.md` (root), `mcp-server/changelog.md`, `orchestrator/changelog.md` and `personas/changelog.md`. Handle one changelog at a time, root first, and present each cut plan for approval before writing anything.
 

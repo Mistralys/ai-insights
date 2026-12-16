@@ -157,6 +157,43 @@ export function deriveRole(name) {
 }
 
 /**
+ * Lists the persona metadata YAML files across all three suites, in the order
+ * the name mapping uses: ledger first (files matching `/^\d+-.*\.yaml$/`,
+ * sorted by leading number — this eliminates manual synchronization with
+ * shared/workflow-manifest.json), then `standalone` and `ledger-support`
+ * (`.yaml` files not starting with `_`, in directory order).
+ *
+ * The ledger meta directory must exist (it throws otherwise, as the mapping
+ * always has); a missing standalone or ledger-support directory is skipped.
+ *
+ * @param {string} personasDir - absolute path to the `personas/` directory
+ * @returns {{ suite: string, file: string, path: string }[]}
+ */
+export function listPersonaMetaFiles(personasDir) {
+  const ledgerMetaDir = path.join(personasDir, 'ledger', 'src', 'meta');
+
+  const ledgerFiles = fs.readdirSync(ledgerMetaDir)
+    .filter(f => /^\d+-.*\.yaml$/.test(f))
+    .sort((a, b) => {
+      const numA = parseInt(a.match(/^(\d+)/)[1], 10);
+      const numB = parseInt(b.match(/^(\d+)/)[1], 10);
+      return numA - numB;
+    });
+
+  const result = ledgerFiles.map(file => ({ suite: 'ledger', file, path: path.join(ledgerMetaDir, file) }));
+
+  for (const suite of ['standalone', 'ledger-support']) {
+    const dir = path.join(personasDir, suite, 'src', 'meta');
+    if (!fs.existsSync(dir)) continue;
+    for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.yaml') && !f.startsWith('_'))) {
+      result.push({ suite, file, path: path.join(dir, file) });
+    }
+  }
+
+  return result;
+}
+
+/**
  * Generate the full name-mapping entry list from persona YAML metadata
  * across all three suites.
  *
@@ -169,16 +206,10 @@ export function deriveRole(name) {
 export function generateNameMapping({ personasDir, warn = (msg) => console.warn(msg), info = (msg) => console.info(msg) }) {
   const ledgerMetaDir = path.join(personasDir, 'ledger', 'src', 'meta');
 
-  // Dynamically derive ledger persona filenames from the filesystem — all files matching
-  // /^\d+-.*\.yaml$/ in personas/ledger/src/meta/, sorted by leading digit.
-  // This eliminates manual synchronization with shared/workflow-manifest.json.
-  const LEDGER_PERSONA_FILES = fs.readdirSync(ledgerMetaDir)
-    .filter(f => /^\d+-.*\.yaml$/.test(f))
-    .sort((a, b) => {
-      const numA = parseInt(a.match(/^(\d+)/)[1], 10);
-      const numB = parseInt(b.match(/^(\d+)/)[1], 10);
-      return numA - numB;
-    });
+  // Persona metadata discovery is shared with the publish action's persona
+  // count via listPersonaMetaFiles(), so both agree by construction.
+  const metaFiles = listPersonaMetaFiles(personasDir);
+  const LEDGER_PERSONA_FILES = metaFiles.filter(m => m.suite === 'ledger').map(m => m.file);
 
   // Non-ledger suite definitions: [suiteName, metaDir]
   const NON_LEDGER_SUITES = [
@@ -266,8 +297,7 @@ export function generateNameMapping({ personasDir, warn = (msg) => console.warn(
   for (const [suiteName, suiteMetaDir] of NON_LEDGER_SUITES) {
     if (!fs.existsSync(suiteMetaDir)) continue;
 
-    const suiteFiles = fs.readdirSync(suiteMetaDir)
-      .filter(f => f.endsWith('.yaml') && !f.startsWith('_'));
+    const suiteFiles = metaFiles.filter(m => m.suite === suiteName).map(m => m.file);
 
     // Read suite-level _shared.yaml for default model slug (if present)
     const suiteSharedPath = path.join(suiteMetaDir, '_shared.yaml');
