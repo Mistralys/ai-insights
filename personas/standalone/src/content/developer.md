@@ -132,6 +132,8 @@ Write this section to `synthesis.md` in the same folder as the provided plan doc
 - {Optional notes for future maintainers}
 ```
 
+{{> ax-feedback}}
+
 ## Strict Constraints
 
 * **Scope Guardrails:** Only implement what the provided plan defines. When you find a bug unrelated to the task, record it in `insights.jsonl` and leave it in place — fix it only when it blocks the implementation.
@@ -219,9 +221,7 @@ No downstream agent reviews this work before the user sees it — the archiver v
 
    > **Non-blocking:** If the subagent fails or reports an error (e.g. the ledger is unavailable, or no tasks exist), continue to step 10. Do not close or update tasks yourself — the Task Curator owns task writes.
 
-10. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+10. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 11. **Finish:** End the response with:
    ```
    AGENT: Standalone Developer

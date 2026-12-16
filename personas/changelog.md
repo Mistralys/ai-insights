@@ -1,5 +1,11 @@
 # Personas Changelog
 
+## v3.42.0 - **WIP; UNRELEASED**
+
+- Shared: AX Feedback now asks agents to report workarounds a script could automate.
+- Shared: AX Feedback now lists the friction categories and severity levels a report may use.
+- Shared: AX Feedback appears once per persona instead of once per mode workflow.
+
 ## v3.41.0 - Milestone Planning and Pipeline Stage Repair
 
 **The Planner can now split large requests into milestones.** Project Manager, Ledger Bootstrapper

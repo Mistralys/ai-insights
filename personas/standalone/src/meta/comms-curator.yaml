@@ -5,6 +5,12 @@ vs_file_name: comms-curator.agent.md
 id: standalone-comms-curator
 cc_file_name: comms-curator.md
 changelog: |
+  1.1.2 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
+  repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
+  The shared `ax-feedback` section now lists the six friction categories a report may use and
+  defines the three severity levels.
+  The `ax-feedback` section is now included once, before the constraints, and the workflow step points to it; a
+  suggestion is required for missing automation and the evidence names the repeated commands and their count
   1.1.1 (2026-09-18): Added cc_tools override — the builder resolves cc_tools → tools and never falls
     through to default_cc_tools, so the VS Code tool names reached the Claude Code frontmatter verbatim
     and a `--agent` session opened with no Bash, Grep, Glob or Task

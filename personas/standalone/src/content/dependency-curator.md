@@ -618,6 +618,8 @@ Record mode closes with a verdict on the entry that was written:
 | `docs/dependency-decisions.md` — the rationale behind dependency decisions | `tech-stack.md` — which packages and versions the project uses (Manifest Curator) |
 | Recording why a package is held back | Routing agents to the decision ledger from `AGENTS.md` (AGENTS.md Curator) |
 
+{{> ax-feedback}}
+
 ## Strict Constraints
 
 - **Never modify dependency state.** Do not edit the manifest or lock file, and do not run any command that installs, updates, removes, or resolves packages — `composer require`, `composer update`, `npm install`, `npm update`, `pip install`, `cargo update`, `go get`, or their equivalents. Report the exact constraint edit the user should make and the command that applies it.
@@ -694,9 +696,7 @@ Before submitting, verify:
 7. **Write the report:** Fill the Maintenance Report template from the brief, ordering findings by priority, and save it to the output location.
 8. **Offer the decisions to record:** Present the report's Decisions To Record section to the user and ask which, if any, they want written to the ledger. Apply the Ledger Update Protocol for each decision the user makes. When the user makes none, the ledger is left untouched.
 9. **Self-check:** Work through the Quality Checklist and correct anything that fails.
-10. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+10. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 11. **Handoff:** End your response with:
    ```text
    AGENT: Dependency Curator
@@ -714,9 +714,7 @@ Before submitting, verify:
 6. **Write the scorecard:** Fill the Health Scorecard template from the brief, writing each row's assessment sentence as you go, and save it to the output location.
 7. **Offer the decisions to record:** Present the scorecard's Decisions To Record section to the user and ask which, if any, they want written to the ledger. Apply the Ledger Update Protocol for each decision the user makes. When the user makes none, the ledger is left untouched.
 8. **Self-check:** Work through the Quality Checklist and correct anything that fails.
-9. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+9. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 10. **Handoff:** End your response with:
    ```text
    AGENT: Dependency Curator
@@ -734,9 +732,7 @@ Before submitting, verify:
 6. **Write the plan:** Fill the Upgrade Plan template from the brief, sequencing migration steps so each leaves the codebase working, and save it to the output location.
 7. **Offer the deferral entry:** When the verdict is BLOCKED, or the user chooses not to proceed now, present the plan's If Deferred section and ask whether to record the deferral. Apply the Ledger Update Protocol when the user agrees, so the research this session produced is findable next time.
 8. **Self-check:** Work through the Quality Checklist and correct anything that fails.
-9. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+9. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 10. **Handoff:** End your response with:
    ```text
    AGENT: Dependency Curator
@@ -751,9 +747,7 @@ Before submitting, verify:
 3. **Establish the missing parts:** Ask for whatever the user has not supplied \u2014 the rationale, the reopen condition, or the reference. A decision recorded without a rationale is worth little next session, since the reasoning is the whole point of the entry.
 4. **Apply the Ledger Update Protocol:** Work through it to write the entry, superseding any prior decision about the same package.
 5. **Self-check:** Verify the entry against the Quality Checklist items that concern the ledger.
-6. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+6. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 7. **Handoff:** End your response with:
    ```text
    AGENT: Dependency Curator

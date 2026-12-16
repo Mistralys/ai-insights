@@ -6,6 +6,12 @@ cc_file_name: 9-synthesis.md
 da_file_name: 9-synthesis.md
 
 changelog: |
+  3.16.1 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
+  repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
+  The shared `ax-feedback` section now lists the six friction categories a report may use and
+  defines the three severity levels.
+  The `ax-feedback` section is now included once, before the workflow, and the workflow step points to it; a
+  suggestion is required for missing automation and the evidence names the repeated commands and their count
   3.16.0 (2026-11-25): Added a Task Reconciliation section and workflow step 9 that dispatches the Task Curator
     after the Knowledge Archiver, with the same depth-limit fallback (project comment plus a Next Steps item).
     Complete Synthesis, AX Feedback and Handoff are now steps 10, 11 and 12, with cross-references corrected

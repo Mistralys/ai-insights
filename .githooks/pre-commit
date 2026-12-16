@@ -4,6 +4,8 @@
 # Extend PATH with common Node.js install locations so that 'node' is found.
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.volta/bin:$PATH"
 export NVM_DIR="$HOME/.nvm"
+# GUI clients (e.g. GitHub Desktop Flatpak) set PREFIX, which nvm refuses to work with.
+unset PREFIX
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
 
 if ! command -v node > /dev/null 2>&1; then

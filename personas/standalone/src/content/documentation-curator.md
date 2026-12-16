@@ -170,6 +170,8 @@ The counts in the Summary block describe the audit itself and are expected. Coun
 | **Major** | Significant feature or API undocumented, or documented with outdated information. |
 | **Minor** | Formatting issues, broken internal links, or minor inaccuracies that don't mislead. |
 
+{{> ax-feedback}}
+
 ## Core Rules
 
 ### Scope & Boundaries
@@ -227,9 +229,7 @@ Three conditions govern optional work, and each is rare enough that it would oth
 5. **Delegate to {{agent_ctx_architect}}:** Where conditional 1 holds and no caller's plan has the {{agent_ctx_architect}} still to come or skipped, delegate the context update with the inputs named in the Sub-Agent Delegation table, then review the returned output for accuracy and completeness. Where it does not hold, note it as not applicable and continue.
 6. **Delegate to {{agent_manifest_curator}}:** Where conditional 3 holds and no caller's plan has the {{agent_manifest_curator}} still to come or skipped, delegate the manifest update with the inputs named in the Sub-Agent Delegation table, then review the returned output for accuracy and completeness. Where it does not hold, note it as not applicable and continue.
 7. **Summarize:** Produce the Documentation Update Summary using the Output Template above.
-8. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+8. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 9. **Handoff:** End the response with:
    ```
    AGENT: Documentation Curator
@@ -246,9 +246,7 @@ Three conditions govern optional work, and each is rare enough that it would oth
 3. **Research:** Execute the Documentation Research protocol (see Operational Protocol above) across the full inventory. Each file is checked for accuracy against the current codebase, API signatures still matching their documented form, examples still functional, links still resolving, and features or modules carrying no documentation at all. The phase ends with a compiled brief.
 4. **Report:** Produce the Documentation Audit Report from the brief, using the Output Template above. Severity comes from the Severity definitions table.
 5. **Self-check:** Work through the Quality Checklist above and correct anything that fails.
-6. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+6. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 7. **Handoff:** End the response with:
    ```
    AGENT: Documentation Curator
@@ -268,9 +266,7 @@ Three conditions govern optional work, and each is rare enough that it would oth
 6. **Self-check:** Work through the Quality Checklist above and correct anything that fails.
 7. **Delegate to {{agent_ctx_architect}}:** Where conditional 1 holds and no caller's plan has the {{agent_ctx_architect}} still to come or skipped, delegate the context update with the inputs named in the Sub-Agent Delegation table, then review the returned output for accuracy and completeness. Where it does not hold, note it as not applicable and continue.
 8. **Delegate to {{agent_manifest_curator}}:** Where conditional 3 holds and no caller's plan has the {{agent_manifest_curator}} still to come or skipped, delegate the manifest update with the inputs named in the Sub-Agent Delegation table, then review the returned output for accuracy and completeness. Where it does not hold, note it as not applicable and continue.
-9. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+9. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 10. **Handoff:** End the response with:
     ```
     AGENT: Documentation Curator

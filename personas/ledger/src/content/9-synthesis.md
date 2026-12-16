@@ -95,6 +95,8 @@ live MCP reads and `project_storage_path` to locate `synthesis.md` on disk.
 {{> subagent-wait-claude-code}}
 
 {{/if}}
+{{> ax-feedback}}
+
 ## Workflow
 
 1. **Pre-flight:** Complete the Pre-flight check (see MCP Tools section).
@@ -189,9 +191,7 @@ live MCP reads and `project_storage_path` to locate `synthesis.md` on disk.
    - Do not close or update tasks yourself — the Task Curator owns task
      writes. Continue with Step 10.
 10. **Complete Synthesis:** Call `ledger_complete_synthesis` with `agent_role: "{{role}}"`, `synthesis_file: "synthesis.md"`, and the `outcome_summary` you wrote for the report's `### Outcome Summary` section (see **Output Format**). This archives the synthesis document, sets `synthesis_generated: true`, persists the outcome summary to both `project-ledger.json` and `.meta.json`, and transitions the project to `COMPLETE`. The `outcome_summary` is echoed in the response for confirmation.
-11. **AX Feedback:** Before handing off, reflect on your session experience.
-
-{{> ax-feedback}}
+11. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 12. **Handoff:** Call `ledger_get_handoff_status` with `current_agent: "{{role}}"`. As the final agent in the workflow, the ledger will return `status: "COMPLETE"`. Print the handoff block exactly as returned (do not fill in your own values):
     ```
     CURRENT AGENT: {Current agent from response}
