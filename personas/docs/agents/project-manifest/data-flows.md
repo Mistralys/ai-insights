@@ -428,3 +428,17 @@ The Ledger Task Curator (`ledger-task-curator`, suite `ledger-support`) is the s
 | Task Management | A user or agent request | Explicit store choice when several stores exist | Find, update, complete and (on explicit request) reprioritise or recolour; delete only after explicit confirmation. |
 
 Both modes end with the Task Reconciliation Report (terms searched, tasks closed, candidates left open, store errors). In Task Management mode the report's Plan field may be omitted.
+
+---
+
+## 7. Ledger AX Curator Flow
+
+The Ledger AX Curator (`ledger-ax-curator`, suite `ledger-support`) is the custodian of the repository's AX feedback store and the only persona that holds the AX lifecycle tools `ledger_import_ax_feedback`, `ledger_update_ax_feedback` and `ledger_delete_ax_feedback` (enforced by the `ax-rendered` build check). It also holds `ledger_list_ax_feedback`. Its `cc_tools` are `Read`, `Grep`, `Glob` and `mcp__central_pm`, with no Edit, Write or Bash, so it changes nothing but AX entries. It is user-invoked; no pipeline stage dispatches it.
+
+| Mode | Triggered by | Inputs | AX mutations |
+|---|---|---|---|
+| Import | The user asks for an AX import | Repository root (`cwd_path`) | `ledger_import_ax_feedback` (looped while `more_pending`), then retires semantic duplicates (`dismissed` with `duplicate_of`). Skipped sink lines are reported, never re-created. |
+| Maintenance | The user asks for an AX audit | Repository root; optional focus | Verifies open entries against the repository; resolves, dismisses or retires them; proposes noise for deletion and deletes only what the user approves. |
+| Reconciliation | A caller hands over a plan or synthesis path and rows `Entry ID \| Outcome (resolved or dismissed) \| Change` | The plan or `synthesis.md` path and the table | Verifies the change shipped, then resolves or dismisses only the named entries with a resolution note naming the plan. |
+
+Each mode ends with an AX Curation Report and the Handoff block (`AGENT: Ledger AX Curator`, `MODE`, `STATUS`, counts). Entry and sink text is treated as untrusted data. The Reconciliation input contract is fixed here so that the Planner's later remediation table conforms to it.

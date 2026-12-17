@@ -13,6 +13,7 @@
 /docs/agents/implementation-history/**/research-brief.md
 /docs/agents/insights/
 /docs/agents/**/insights.jsonl
+/docs/agents/ax-feedback.jsonl*
 
 /docs/training/
 /mcp-server/dist/

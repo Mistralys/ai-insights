@@ -5,7 +5,10 @@ id: ledger-9-synthesis
 cc_file_name: 9-synthesis.md
 da_file_name: 9-synthesis.md
 
+ax_agent: Synthesis
+ax_ledger: true
 changelog: |
+  3.17.0 (2026-12-16): Added the `ledger_list_ax_feedback` row to `mcp_tools` (to read the project's AX reports for the new AX Feedback section of the synthesis) and the `ledger_add_ax_feedback` row (to record its own report). The persona now declares `ax_agent` and `ax_ledger`.
   3.16.1 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
   repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
   The shared `ax-feedback` section now lists the six friction categories a report may use and
@@ -113,6 +116,10 @@ mcp_tools:
     purpose: Add project-level synthesis observations.
   - tool: ledger_complete_synthesis
     purpose: "Archive the synthesis document, set `synthesis_generated: true`, and transition the project to `COMPLETE`. Pass `outcome_summary` — the summary written for the report's `### Outcome Summary` section, composed before the call."
+  - tool: ledger_list_ax_feedback
+    purpose: "Read the project's AX feedback reports (`scope: project`, `status: all`) for the AX Feedback section of the synthesis."
+  - tool: ledger_add_ax_feedback
+    purpose: "Record this session's AX Feedback report once, at the AX Feedback step."
   - tool: ledger_get_handoff_status
     purpose: Compute the final AGENT/STATUS handoff block.
   - tool: ledger_help

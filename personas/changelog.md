@@ -1,5 +1,17 @@
 # Personas Changelog
 
+## v3.43.0 - **WIP; UNRELEASED**
+
+**Agents now persist their AX Feedback.** Ledger personas record the report in a ledger store,
+standalone personas append to a transient sink file, and Synthesis summarises the reports.
+
+- Shared: AX Feedback records the report as a ledger entry or a sink-file line, by `ax_ledger`.
+- Ledger: Developer and Synthesis gained the AX Feedback tools; Synthesis a new summary section.
+- Build: New `ax-fields` and `ax-rendered` checks validate the AX Feedback wiring.
+- Ledger AX Curator: New persona that imports the AX sink, retires duplicates, audits and
+  reconciles entries.
+- Build: Only the Ledger AX Curator may hold the AX lifecycle tools; other personas fail the build.
+
 ## v3.42.0 - Friction Reporting Rework in AX Feedback
 
 **Agents now report workarounds that a script could automate.** The AX Feedback section lists the

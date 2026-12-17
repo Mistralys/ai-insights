@@ -13,6 +13,7 @@ A store is a directory that holds:
 - A project ledger (`{repo}/{slug}/project-ledger.json`)
 - A repository registry (`.repositories.json`)
 - A knowledge store (`.knowledge/`)
+- An AX feedback store (`.ax-feedback/`)
 
 You register stores in `~/.ai-insights/stores.json`. The MCP server loads this file at startup and routes all operations to the correct store automatically.
 
@@ -191,6 +192,8 @@ To change priority:
 ## Tasks Across Stores
 
 Tasks are stored per store, in `{store}/.tasks/tasks.json`, and the GUI Tasks tab merges every store's tasks into one list. A task belongs to the store whose file holds it, so choose the store when you create the task: pass `store_id` to `ledger_add_task` (also accepted by `ledger_list_tasks` and `ledger_search_tasks`), or pick the store in the GUI create form. With a single store configured, no choice is needed. Reordering tasks in the merged list rewrites priorities in each affected store's file.
+
+AX feedback reports are stored per store and per repository, in `{store}/.ax-feedback/{repoName}.json`, written through `ledger_add_ax_feedback` and read with `ledger_list_ax_feedback`.
 
 ---
 

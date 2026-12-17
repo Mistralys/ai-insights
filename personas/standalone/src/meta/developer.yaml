@@ -4,7 +4,9 @@ description: "Implement scoped plan documents without ledger workflow, including
 vs_file_name: developer-standalone.agent.md
 id: developer-standalone
 cc_file_name: developer-standalone.md
+ax_agent: Developer
 changelog: |
+  1.23.0 (2026-12-16): The shared `ax-feedback` section now records the AX Feedback report to the transient, gitignored `docs/agents/ax-feedback.jsonl` sink under the agent name `Developer`; the persona declares `ax_agent`.
   1.22.1 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
   repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
   The shared `ax-feedback` section now lists the six friction categories a report may use and

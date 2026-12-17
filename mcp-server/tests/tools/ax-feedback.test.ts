@@ -1,0 +1,304 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mkdtemp, rm, readFile, writeFile, mkdir } from 'fs/promises';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { createHash } from 'crypto';
+import { _internal } from '../../src/tools/ax-feedback.js';
+import { AX_CATEGORIES } from '../../src/schema/ax-feedback.js';
+import { TOOL_MODULES, registerAllTools } from '../../src/tools/registry.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+
+const { addAxFeedback, listAxFeedback, updateAxFeedback, deleteAxFeedback, resolveAxTarget, resolveAxProject } = _internal;
+
+type R = { content: { text: string }[]; isError?: boolean };
+const json = (r: R) => JSON.parse(r.content[0].text);
+
+describe('tools/ax-feedback.ts', () => {
+  let store: string;
+  let repoRoot: string;
+  const planPath = () => join(repoRoot, 'docs', 'agents', 'plans', '2026-12-16-some-plan');
+  const entry = (evidence = 'it hurt', category = 'tooling', severity = 'medium') => ({ category, severity, evidence });
+
+  beforeEach(async () => {
+    store = await mkdtemp(join(tmpdir(), 'ax-tool-store-'));
+    repoRoot = join(await mkdtemp(join(tmpdir(), 'ax-tool-ws-')), 'my-repo');
+    await mkdir(planPath(), { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(store, { recursive: true, force: true });
+    await rm(join(repoRoot, '..'), { recursive: true, force: true });
+  });
+
+  const add = (extra: Record<string, unknown> = {}) =>
+    addAxFeedback({ repository_name: 'my-repo', agent: 'Developer', entries: [entry()], ...extra } as any, store) as Promise<R>;
+
+  describe('add', () => {
+    it('records a report and returns a compact acknowledgement', async () => {
+      const r = await add({ project_path: planPath(), entries: [entry('a'), entry('b', 'context', 'high')] });
+      expect(r.isError).toBeUndefined();
+      const out = json(r);
+      expect(out.entry_count).toBe(2);
+      expect(out.entry_ids).toHaveLength(2);
+      expect(out.total_reports).toBe(1);
+      expect(out.report_id).toBeTruthy();
+      expect(out.recorded_at).toBeTruthy();
+      const listed = json(await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R);
+      expect(listed.reports[0].project).toBe('2026-12-16-some-plan');
+      expect((await add()).isError).toBeUndefined();
+      expect(json(await add()).total_reports).toBe(3);
+    });
+
+    it('accepts an empty entries array and no project reference', async () => {
+      const out = json(await add({ entries: [] }));
+      expect(out.entry_count).toBe(0);
+      const listed = json(await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R);
+      expect(listed.reports[0].project).toBeUndefined();
+      expect(listed.reports_without_friction).toBe(1);
+    });
+
+    it('does not fail when project detection fails for cwd_path', async () => {
+      const r = await add({ repository_name: undefined, cwd_path: repoRoot });
+      expect(r.isError).toBeUndefined();
+    });
+
+    it('rejects invalid input', async () => {
+      const bad: Record<string, unknown>[] = [
+        { entries: [entry('x', 'nope')] },
+        { entries: [entry('x', 'tooling', 'urgent')] },
+        { entries: [entry(), entry(), entry(), entry()] },
+        { agent: '' },
+        { agent: 'a'.repeat(101) },
+        { entries: [entry('')] },
+        { entries: [entry('e'.repeat(2001))] },
+      ];
+      for (const b of bad) {
+        const r = await add(b);
+        expect(r.isError).toBe(true);
+      }
+    });
+
+    it('rejects a repository name that derives to unknown, and no reference at all', async () => {
+      const r1 = await addAxFeedback({ project_path: '/not/a/plan', agent: 'D', entries: [] } as any, store) as R;
+      expect(r1.isError).toBe(true);
+      expect(r1.content[0].text).toContain('repository name');
+      const r2 = await addAxFeedback({ agent: 'D', entries: [] } as any, store) as R;
+      expect(r2.isError).toBe(true);
+    });
+  });
+
+  describe('resolution', () => {
+    it('applies precedence repository_name > project_path > cwd_path', async () => {
+      const a = await resolveAxTarget({ repository_name: 'explicit', project_path: planPath(), cwd_path: '/x/other' }, store);
+      expect(a.repoName).toBe('explicit');
+      const b = await resolveAxTarget({ project_path: planPath(), cwd_path: '/x/other' }, store);
+      expect(b.repoName).toBe('my-repo');
+      expect(b).toEqual({ storePath: store, repoName: 'my-repo' });
+      expect(await resolveAxProject({ project_path: planPath(), cwd_path: '/x/other' })).toBe('2026-12-16-some-plan');
+      const c = await resolveAxTarget({ cwd_path: repoRoot }, store);
+      expect(c.repoName).toBe('my-repo');
+    });
+  });
+
+  describe('resolveAxProject', () => {
+    it('returns undefined without throwing when nothing resolves', async () => {
+      expect(await resolveAxProject({})).toBeUndefined();
+      expect(await resolveAxProject({ repository_name: 'my-repo' })).toBeUndefined();
+      expect(await resolveAxProject({ cwd_path: repoRoot })).toBeUndefined();
+    });
+
+    it('is not needed by update and delete called with a cwd_path', async () => {
+      const ids = json(await add()).entry_ids;
+      const u = await updateAxFeedback({ cwd_path: repoRoot, entry_ids: ids, status: 'resolved' } as any, store) as R;
+      expect(u.isError).toBeUndefined();
+      expect(json(u).updated).toEqual(ids);
+      const d = await deleteAxFeedback({ cwd_path: repoRoot, entry_ids: ids } as any, store) as R;
+      expect(d.isError).toBeUndefined();
+    });
+  });
+
+  describe('duplicate_of', () => {
+    const upd = (a: Record<string, unknown>) =>
+      updateAxFeedback({ repository_name: 'my-repo', ...a } as any, store) as Promise<R>;
+
+    it('rejects duplicate_of unless status is dismissed', async () => {
+      const ids = json(await add({ entries: [entry('a'), entry('b')] })).entry_ids;
+      for (const status of ['open', 'resolved']) {
+        const r = await upd({ entry_ids: [ids[0]], status, duplicate_of: ids[1] });
+        expect(r.isError).toBe(true);
+        expect(r.content[0].text).toContain('dismissed');
+      }
+    });
+
+    it('retires a batch under one survivor and reports re-pointed dependants', async () => {
+      const ids = json(await add({ entries: [entry('a'), entry('b'), entry('c')] })).entry_ids;
+      ids.push(json(await add({ entries: [entry('d')] })).entry_ids[0]);
+      const first = json(await upd({ entry_ids: [ids[1]], status: 'dismissed', duplicate_of: ids[2] }));
+      expect(first.duplicate_pointers_repointed).toBe(0);
+      const out = json(await upd({ entry_ids: [ids[2], ids[3]], status: 'dismissed', duplicate_of: ids[0] }));
+      expect(out.updated).toEqual([ids[2], ids[3]]);
+      expect(out.duplicate_pointers_repointed).toBe(1);
+      const listed = json(await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R);
+      const byId = Object.fromEntries(listed.reports.flatMap((r: any) => r.entries).map((e: any) => [e.id, e]));
+      expect(byId[ids[1]].duplicate_of).toBe(ids[0]);
+      expect(byId[ids[2]].duplicate_of).toBe(ids[0]);
+      expect(byId[ids[3]].duplicate_of).toBe(ids[0]);
+    });
+
+    it('reports a clear error for a bad survivor and keeps content non-editable', async () => {
+      const ids = json(await add({ entries: [entry('a'), entry('b')] })).entry_ids;
+      const r = await upd({ entry_ids: [ids[0]], status: 'dismissed', duplicate_of: '33333333-3333-3333-3333-333333333333' });
+      expect(r.isError).toBe(true);
+      expect(r.content[0].text).toContain('survivor not found');
+      await upd({ entry_ids: [ids[0]], status: 'dismissed', evidence: 'changed' });
+      const listed = json(await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R);
+      expect(listed.reports[0].entries[0].evidence).toBe('a');
+    });
+
+    it('delete reports duplicate_pointers_cleared', async () => {
+      const ids = json(await add({ entries: [entry('a'), entry('b')] })).entry_ids;
+      await upd({ entry_ids: [ids[1]], status: 'dismissed', duplicate_of: ids[0] });
+      const d = json(await deleteAxFeedback({ repository_name: 'my-repo', entry_ids: [ids[0]] } as any, store) as R);
+      expect(d.duplicate_pointers_cleared).toBe(1);
+    });
+  });
+
+  describe('byte-for-byte project isolation', () => {
+    it('leaves project files untouched and works without a ledger project', async () => {
+      const proj = join(store, 'my-repo', '2026-12-16-some-plan');
+      await mkdir(proj, { recursive: true });
+      const files = { 'project-ledger.json': '{"a":1}', '.meta.json': '{"b":2}', 'WP-001.json': '{"c":3}' };
+      for (const [n, c] of Object.entries(files)) await writeFile(join(proj, n), c);
+      const hash = async () => Promise.all(Object.keys(files).map(async (n) =>
+        createHash('sha1').update(await readFile(join(proj, n))).digest('hex')));
+      const before = await hash();
+      const ids = json(await add({ project_path: planPath() })).entry_ids;
+      await updateAxFeedback({ repository_name: 'my-repo', entry_ids: ids, status: 'resolved' } as any, store);
+      await deleteAxFeedback({ repository_name: 'my-repo', entry_ids: ids } as any, store);
+      expect(await hash()).toEqual(before);
+    });
+  });
+
+  describe('list', () => {
+    it('aggregates, filters by status and scope', async () => {
+      const r1 = json(await add({ project_path: planPath(), entries: [entry('a', 'tooling', 'low'), entry('b', 'context', 'high')] }));
+      await add({ agent: 'QA', entries: [] });
+      await add({ agent: 'QA', entries: [entry('c', 'handoff', 'low')] });
+      await updateAxFeedback({ repository_name: 'my-repo', entry_ids: [r1.entry_ids[0]], status: 'dismissed' } as any, store);
+
+      const all = json(await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R);
+      expect(all.total_reports).toBe(3);
+      expect(all.reports_without_friction).toBe(1);
+      expect(all.total_entries).toBe(3);
+      expect(Object.keys(all.by_category)).toEqual([...AX_CATEGORIES]);
+      expect(all.by_category.tooling).toBe(1);
+      expect(all.by_severity).toEqual({ low: 2, medium: 0, high: 1 });
+      expect(all.by_status).toEqual({ open: 2, resolved: 0, dismissed: 1 });
+      expect(all.by_agent.QA).toEqual({ reports: 2, entries: 1, without_friction: 1 });
+      expect(all.reports.map((r: any) => r.agent)).toEqual(['Developer', 'QA', 'QA']);
+
+      const open = json(await listAxFeedback({ repository_name: 'my-repo', status: 'open' } as any, store) as R);
+      expect(open.total_reports).toBe(2);
+      expect(open.reports_without_friction).toBe(0);
+      expect(open.total_entries).toBe(2);
+      const dis = json(await listAxFeedback({ repository_name: 'my-repo', status: 'dismissed' } as any, store) as R);
+      expect(dis.total_entries).toBe(1);
+      const res = json(await listAxFeedback({ repository_name: 'my-repo', status: 'resolved' } as any, store) as R);
+      expect(res.total_reports).toBe(0);
+
+      const proj = json(await listAxFeedback({ project_path: planPath(), scope: 'project' } as any, store) as R);
+      expect(proj.total_reports).toBe(1);
+      const noProj = await listAxFeedback({ repository_name: 'my-repo', scope: 'project' } as any, store) as R;
+      expect(noProj.isError).toBe(true);
+    });
+
+    it('appends unknown stored values to aggregates', async () => {
+      const dir = join(store, '.ax-feedback');
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'my-repo.json'), JSON.stringify({
+        version: 1, last_updated: 'x', reports: [{
+          id: '11111111-1111-1111-1111-111111111111', agent: 'A', recorded_at: 'x',
+          entries: [{ id: '22222222-2222-2222-2222-222222222222', category: 'weird', severity: 'low', evidence: 'e', status: 'open' }],
+        }],
+      }));
+      const out = json(await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R);
+      expect(out.by_category.weird).toBe(1);
+      expect(out.by_category.tooling).toBe(0);
+    });
+  });
+
+  describe('update', () => {
+    it('stamps and clears resolution state and reports not_found', async () => {
+      const ids = json(await add()).entry_ids;
+      const ghost = '33333333-3333-3333-3333-333333333333';
+      const u = json(await updateAxFeedback({ repository_name: 'my-repo', entry_ids: [...ids, ghost], status: 'resolved', resolution: 'plan X' } as any, store) as R);
+      expect(u).toEqual({ updated: ids, not_found: [ghost], duplicate_pointers_repointed: 0 });
+      let e = json(await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R).reports[0].entries[0];
+      expect(e.status).toBe('resolved');
+      expect(e.resolution).toBe('plan X');
+      expect(e.resolved_at).toBeTruthy();
+      expect(e.evidence).toBe('it hurt');
+      await updateAxFeedback({ repository_name: 'my-repo', entry_ids: ids, status: 'open' } as any, store);
+      e = json(await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R).reports[0].entries[0];
+      expect(e.status).toBe('open');
+      expect(e.resolution).toBeUndefined();
+      expect(e.resolved_at).toBeUndefined();
+    });
+
+    it('validates status, resolution and id counts', async () => {
+      const ids = json(await add()).entry_ids;
+      const call = (a: Record<string, unknown>) =>
+        updateAxFeedback({ repository_name: 'my-repo', ...a } as any, store) as Promise<R>;
+      expect((await call({ entry_ids: ids })).isError).toBe(true);
+      expect((await call({ entry_ids: ids, status: 'open', resolution: 'n' })).isError).toBe(true);
+      expect((await call({ entry_ids: [], status: 'open' })).isError).toBe(true);
+      const many = Array.from({ length: 51 }, (_, i) => `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`);
+      expect((await call({ entry_ids: many, status: 'open' })).isError).toBe(true);
+      expect((await call({ entry_ids: many.slice(0, 50), status: 'open' })).isError).toBeUndefined();
+    });
+  });
+
+  describe('delete', () => {
+    it('deletes in batches and removes emptied reports, keeping no-friction reports', async () => {
+      const a = json(await add({ entries: [entry('a'), entry('b')] }));
+      await add({ entries: [] });
+      const ghost = '33333333-3333-3333-3333-333333333333';
+      const d1 = json(await deleteAxFeedback({ repository_name: 'my-repo', entry_ids: [a.entry_ids[0], ghost] } as any, store) as R);
+      expect(d1).toEqual({ deleted: [a.entry_ids[0]], not_found: [ghost], reports_removed: 0, duplicate_pointers_cleared: 0 });
+      const d2 = json(await deleteAxFeedback({ repository_name: 'my-repo', entry_ids: [a.entry_ids[1]] } as any, store) as R);
+      expect(d2.reports_removed).toBe(1);
+      const listed = json(await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R);
+      expect(listed.total_reports).toBe(1);
+      expect(listed.reports_without_friction).toBe(1);
+      expect((await deleteAxFeedback({ repository_name: 'my-repo', entry_ids: [] } as any, store) as R).isError).toBe(true);
+    });
+  });
+
+  describe('invalid store file', () => {
+    it('makes every tool return isError naming the path and leaves the file alone', async () => {
+      const dir = join(store, '.ax-feedback');
+      await mkdir(dir, { recursive: true });
+      const file = join(dir, 'my-repo.json');
+      await writeFile(file, '<<<<<<< conflict');
+      const id = '33333333-3333-3333-3333-333333333333';
+      const results = [
+        await add(),
+        await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R,
+        await updateAxFeedback({ repository_name: 'my-repo', entry_ids: [id], status: 'open' } as any, store) as R,
+        await deleteAxFeedback({ repository_name: 'my-repo', entry_ids: [id] } as any, store) as R,
+      ];
+      for (const r of results) {
+        expect(r.isError).toBe(true);
+        expect(r.content[0].text).toContain(file);
+      }
+      expect(await readFile(file, 'utf-8')).toBe('<<<<<<< conflict');
+    });
+  });
+
+  describe('registration', () => {
+    it('lists the module and registers all five tools', () => {
+      expect(TOOL_MODULES.map((m) => m.id)).toContain('ax-feedback');
+      const names = registerAllTools(new McpServer({ name: 't', version: '0' }));
+      for (const n of ['add', 'list', 'update', 'delete', 'import']) expect(names).toContain(`ledger_${n}_ax_feedback`);
+    });
+  });
+});

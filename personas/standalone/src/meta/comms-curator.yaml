@@ -4,7 +4,9 @@ description: "Produce clear, engaging, audience-appropriate content from technic
 vs_file_name: comms-curator.agent.md
 id: standalone-comms-curator
 cc_file_name: comms-curator.md
+ax_agent: Communications Curator
 changelog: |
+  1.2.0 (2026-12-16): The shared `ax-feedback` section now records the AX Feedback report to the transient, gitignored `docs/agents/ax-feedback.jsonl` sink under the agent name `Communications Curator`; the persona declares `ax_agent`.
   1.1.2 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
   repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
   The shared `ax-feedback` section now lists the six friction categories a report may use and

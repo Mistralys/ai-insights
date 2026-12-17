@@ -5,6 +5,7 @@ import * as workPackageAdminTools from './work-package-admin.js';
 import * as pipelineTools from './pipeline.js';
 import * as beginWorkTools from './begin-work.js';
 import * as observationTools from './observations.js';
+import * as axFeedbackTools from './ax-feedback.js';
 import * as workflowTools from './workflow.js';
 import * as helpTools from './help.js';
 import * as pingTools from './ping.js';
@@ -44,6 +45,7 @@ export const TOOL_MODULES: readonly ToolModule[] = Object.freeze([
   { id: 'pipeline', register: pipelineTools.register },
   { id: 'begin-work', register: beginWorkTools.register },
   { id: 'observations', register: observationTools.register },
+  { id: 'ax-feedback', register: axFeedbackTools.register },
   { id: 'workflow', register: workflowTools.register },
   { id: 'help', register: helpTools.register },
   { id: 'ping', register: pingTools.register },

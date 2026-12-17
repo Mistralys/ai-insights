@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { LedgerStore } from '../storage/ledger-store.js';
 import { loadRegistry, findByFolderName } from '../storage/repository-registry.js';
 import { KnowledgeStoreManager, SlugValidationError } from '../storage/knowledge-store.js';
-import { resolveLedgerRoot, deriveRepoName } from '../utils/ledger-root.js';
+import { resolveLedgerRoot, deriveRepoNameFromWorkspaceRoot } from '../utils/ledger-root.js';
 import { getMultiStoreManager, getStoreRouter, isStoreContextInitialized } from '../storage/store-context.js';
 import type { ProjectMeta } from '../schema/project-meta.js';
 import type { RepositoryEntry } from '../schema/repository-registry.js';
@@ -88,11 +88,7 @@ async function getRepositoryContext(
       repositoryName = args.repository_name;
     } else if (args.cwd_path) {
       // Derive from the workspace path (same logic as LedgerStore constructor)
-      repositoryName = deriveRepoName(
-        // deriveRepoName expects a plan folder path — construct a synthetic one
-        // that places the repo root 4 levels above cwd_path (the conventional layout)
-        `${args.cwd_path}/docs/agents/plans/synthetic-slug`
-      );
+      repositoryName = deriveRepoNameFromWorkspaceRoot(args.cwd_path);
     } else {
       return {
         content: [

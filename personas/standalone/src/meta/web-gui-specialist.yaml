@@ -4,7 +4,9 @@ description: "Design and implement engaging, visually optimized web app and tool
 vs_file_name: web-gui-specialist.agent.md
 id: standalone-web-gui-specialist
 cc_file_name: web-gui-specialist.md
+ax_agent: Web GUI Specialist
 changelog: |
+  1.12.0 (2026-12-16): The shared `ax-feedback` section now records the AX Feedback report to the transient, gitignored `docs/agents/ax-feedback.jsonl` sink under the agent name `Web GUI Specialist`; the persona declares `ax_agent`.
   1.11.1 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
   repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
   The shared `ax-feedback` section now lists the six friction categories a report may use and

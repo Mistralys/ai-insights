@@ -195,6 +195,22 @@ const ledgerPath = expectedRepo
 
 **Anti-pattern:** Treating an `invalid` read as an empty file and writing over it; locking `storePath` instead of `taskDir(storePath)`.
 
+### `.ax-feedback/` Is a Repository-Level Dot-Directory with Its Own Lock Scope; Invalid Files Are Reported, Never Reset
+
+**Rule:** AX feedback lives in `{storePath}/.ax-feedback/{repoName}.json` (`{ version: 1, last_updated, reports[] }`), managed only through `src/storage/ax-feedback-store.ts`. State is per repository, not per project, so entries survive project renames and deletions; the dot-directory is skipped by project enumeration (`listAllProjectDirs`). `repoName` is validated with `assertSafeSegment` and `unknown` is rejected. `appendAxReport`, `importAxReports`, `updateAxEntryStatus` and `deleteAxEntries` run read-modify-write inside `withLock(axFeedbackDir(storePath))`, stamp `last_updated`, validate, and write via `atomicWriteJson()`. `readAxFeedbackFile` takes no lock (safe because writes are atomic). `appendAxReport` returns the report and the resulting `total_reports`. `updateAxEntryStatus` retires duplicates via `duplicate_of` (dismissed only): the survivor is validated before any mutation, dependants of just-retired ids are re-pointed so no stored pointer names an entry that itself has a `duplicate_of` (`pointersRepointed`), and `deleteAxEntries` clears pointers to deleted ids (`pointersCleared`). A missing file reads as an empty log. `importAxReports` is the idempotent sink import: it counts the identity keys of every stored entry and empty ("no friction") report, drops sink items that match by multiset (so a re-run after a crash adds nothing), regroups the remainder in chunks of 3 and appends in one locked write (`recorded_at = {date}T00:00:00Z`, status `open`, no project). Accepted limits: an entry deleted between a failed run and its resume is re-imported, and a sink line's local date may differ from the UTC date of a twin added through the add tool.
+
+**Sink import bounds:** the standalone sink path is the fixed constant `docs/agents/ax-feedback.jsonl` under the caller's `cwd_path` (set-aside: the same name plus `.importing`); the tool takes no path parameter. `claimAxSink` uses `lstat` and refuses anything that is not a regular file (directories, symlinks) or exceeds `AX_SINK_MAX_BYTES` (1 MiB), before any rename; an existing set-aside is never renamed over. The store is read before the sink is claimed, the set-aside is removed only after the store write, and `skipped` in the response is capped at 50 (`skipped_total` has the full count). Imported reports never carry a project stamp, even when `cwd_path` lies inside a ledger project.
+
+**Invalid files:** an unparsable or schema-invalid file makes read and every mutation throw `AxFeedbackFileInvalidError` naming the path; the bytes are left untouched (report-and-stop, same rationale as `.tasks/`). `STORAGE_VERSION` is unaffected.
+
+**Provenance:** the file is keyed by the derived repository name; the project slug is stored per report only as provenance (best-effort, absent when no project resolves) and is never a key. The tools never touch project files (`project-ledger.json`, `.meta.json`, WP files).
+
+**Strict input, permissive storage:** input schemas reject unknown categories, severities and over-long fields; storage schemas accept values written by other versions, so reading an older or newer file never fails on an unknown category.
+
+**Ownership:** who may update or delete entries (the AX Curator, Synthesis) is a persona convention. It is not enforced by the server and is not part of the workflow specification.
+
+**Anti-pattern:** Resetting or copying aside an invalid file; storing AX entries in a project directory or the root index; locking `storePath` instead of `axFeedbackDir(storePath)`.
+
 ### The Store of a Task Is Derived from Its Location, Never Persisted
 
 **Rule:** A task's store is the store whose `.tasks/tasks.json` holds it. `src/storage/task-collection.ts` tags each loaded task with `store_id` and `store_label` (a `TaskView`) at read time; neither field is ever written to the task file. When the same task id appears in several stores, the first store in router order wins and later copies are ignored.

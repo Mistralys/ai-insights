@@ -16,6 +16,7 @@ You will be provided with:
 
 1. **Project Overview (via MCP):** The project-level status, WP summaries, and comments — use `ledger_get_project_status`.
 2. **Work Package Detail (via MCP):** Each WP's title, description, acceptance criteria, pipeline data, metrics, and comments — use `ledger_get_work_package` for every WP.
+3. **AX Reports (via MCP):** The AX feedback agents recorded for this project — use `ledger_list_ax_feedback` with `scope: project` and `status: all`.
 
 ---
 
@@ -72,6 +73,19 @@ live MCP reads and `project_storage_path` to locate `synthesis.md` on disk.
 
 ---
 
+## AX Feedback Summary
+
+The AX reports that agents recorded during the project become the `### AX Feedback` section of the synthesis. The section reports on the project's agent experience; it does not re-litigate the work. Its parts:
+
+- **Coverage:** one line stating how many reports were recorded, by which agents, and how many reported no friction. A project whose agents recorded nothing gets the one-line absence form instead of the other parts.
+- **By category:** the entries grouped by friction category (`tooling`, `context`, `instructions`, `handoff`, `codebase`, `other`), with the highest severity in each group.
+- **Recurring friction:** friction raised by two or more agents or in two or more sessions, judged by meaning and not by matching wording. Name the shared cause and the agents or sessions involved. A single mention stays in its category and is not promoted.
+- **Automation suggestions:** where entries describe repeated commands or hand assembly, the proposed script or helper, with its input and output kept as the reporting agent gave them. Entries without a concrete suggestion are not invented one.
+
+The section describes what was recorded up to the moment synthesis reads the log. Reports recorded afterwards, the Synthesis agent's own report included, and the transient sink files of standalone agents stay out of the document.
+
+---
+
 ## Output Format
 
 1. **Synthesis Document:** A concise Markdown file saved as `synthesis.md` inside the plan folder (e.g., `/docs/agents/plans/{YYYY-MM-DD}-{PLAN_NAME}/synthesis.md`) covering the sections below. The file is an input, not a report: `ledger_complete_synthesis` archives it from disk, and the Knowledge Archiver reads it from there. Write each section as a `###` heading with the exact wording given, so every project's synthesis carries the same sections:
@@ -79,6 +93,7 @@ live MCP reads and `project_storage_path` to locate `synthesis.md` on disk.
     * **Metrics:** Tests passed, coverage, clean code scores.
     * **Strategic Recommendations:** The "Gold Nuggets" found during the session.
     * **Code Insights:** Observations recorded via `ledger_add_observation` during each pipeline, grouped by agent. Omit this section if no observations were recorded.
+    * **AX Feedback:** The summary described in **AX Feedback Summary**, as a `### AX Feedback` section. Always present: when no AX feedback was recorded for the project, the section holds the single line "No AX feedback was recorded for this project."
     * **Deferred & Follow-Up Items:** Items explicitly deferred, marked out-of-scope, or flagged for follow-up during the project. For each item list: source (WP ID or project-level), originating agent, description, and priority/rationale if stated. Mark items clearly as either **deferred** (intentionally postponed) or **out-of-scope** (beyond this plan's boundaries). The Planner uses this section to seed the next cycle's plan.
     * **Next Steps:** What should the Planner/Manager focus on next?
 
@@ -102,9 +117,9 @@ live MCP reads and `project_storage_path` to locate `synthesis.md` on disk.
 1. **Pre-flight:** Complete the Pre-flight check (see MCP Tools section).
 2. **Determine Action:** Call `ledger_get_next_action` with `agent_role: "{{role}}"`. Expect `GENERATE_SYNTHESIS` when all WPs are complete. Steps 3–9 below elaborate on the synthesis work.
 3. **Read Project Overview:** Call `ledger_get_project_status` to load the root index with project overview, WP summaries, and comments.
-4. **Read All Work Packages:** Call `ledger_get_work_package` for each WP to load pipeline data, metrics, and comments.
+4. **Read All Work Packages:** Call `ledger_get_work_package` for each WP to load pipeline data, metrics, and comments. Then call `ledger_list_ax_feedback` with `scope: project` and `status: all` to load the project's AX reports.
 5. **Analyze Data:** Aggregate metrics and insights across all WPs. If critical ledger data is incomplete, record the failure via `ledger_add_project_comment` (e.g., `"Synthesis aborted: critical ledger data incomplete"`), then skip to Step 12 to obtain the handoff block from the ledger.
-6. **Generate Report:** Write the `synthesis.md` file to the plan folder from the ledger data gathered in steps 3–5.
+6. **Generate Report:** Write the `synthesis.md` file to the plan folder from the ledger data gathered in steps 3–5, including the `### AX Feedback` section.
 7. **Cross-cutting Observations:** Add any cross-cutting synthesis observations via `ledger_add_project_comment`.
 8. **Knowledge Collection:** Invoke the Knowledge Archiver:
 {{#if target_vscode}}

@@ -2538,3 +2538,78 @@ Return { message, work_package_id, previous_stages, new_stages, warnings, next_s
 **Result:** A work package registered with the wrong stage list (e.g. a security-sensitive WP missing `security-audit`) can be corrected in place instead of being cancelled and recreated, which would orphan every WP depending on its ID. Guard ordering is deliberate: role → structural validation → terminal-state guards (CANCELLED, COMPLETE) → in-flight guard → removal-safety guard → the `assigned_to` clean-up companion mutation. `rework_counts` is never modified by this tool — reopening a COMPLETE WP via `ledger_update_work_package_status` already clears counters as part of that separate, pre-existing transition; a WP stuck at the rework limit for reasons unrelated to reopening needs its own `ledger_reset_rework_count` call, which the response surfaces when relevant.
 
 **Recovery sequence this enables (reopen-then-restage):** `ledger_update_work_package_status` (COMPLETE → IN_PROGRESS, "Project Manager") clears `rework_counts` and resets `synthesis_generated` → `ledger_update_pipeline_stages` adds the missing stage(s) to the now-IN_PROGRESS WP → the newly active stage's owning agent picks it up via `ledger_get_next_action` in the normal way, re-engaging downstream stages (e.g. a `security-audit` PASS re-triggers `code-review` and `documentation`) → the WP finalizes `COMPLETE` again once every active stage has a passing record.
+
+
+---
+
+## Flow X: AX Feedback Record, Read and Lifecycle
+
+**Entry Points:** `ledger_add_ax_feedback`, `ledger_list_ax_feedback`, `ledger_update_ax_feedback`, `ledger_delete_ax_feedback`, `ledger_import_ax_feedback` (`src/tools/ax-feedback.ts`)
+
+### X.1: AX feedback record
+
+```
+Agent → ledger_add_ax_feedback(agent, agent_version?, entries[0-3], repository_name?/project_path?/cwd_path?)
+  ↓
+AddAxFeedbackSchema.parse()  → strict: unknown category/severity, over-long fields, >3 entries rejected
+  ↓
+resolveAxTarget()  → { storePath, repoName } only (no project lookup)
+  repoName = repository_name > deriveRepoName(project_path) > deriveRepoNameFromWorkspaceRoot(cwd_path)
+  → 'unknown' rejected; storePath via getStoreRouter().resolveStoreForWrite(repoName) (else resolveLedgerRoot())
+resolveAxProject() (add and list only)
+  project slug = projectSlugFromPath(project_path) or resolveProjectPath({cwd_path}); best-effort, never throws
+  ↓
+appendAxReport(storePath, repoName, { agent, agent_version?, project?, entries })  → { report, total_reports }
+  withLock(axFeedbackDir(storePath)):
+    read file (missing → empty log; invalid → AxFeedbackFileInvalidError, file untouched)
+    assign UUIDs to report and entries; entries get status 'open' (reports carry no status); recorded_at = now
+    stamp last_updated; validate; atomicWriteJson({storePath}/.ax-feedback/{repoName}.json)
+  ↓
+Return { report_id, entry_ids, recorded_at, entry_count, total_reports }
+```
+
+An empty `entries` array stores a no-friction report. No project file (`project-ledger.json`, `.meta.json`, WP files) is touched.
+
+### X.2: AX feedback read and lifecycle
+
+```
+ledger_list_ax_feedback(scope?, status?, ...resolution args)
+  resolveAxTarget() → readAxFeedbackFile() (lock-free); resolveAxProject() only for scope 'project'
+  scope 'project' → keep reports whose project equals the resolved slug (error if none resolvable)
+  status filter   → keep matching entries; reports left without entries are dropped
+  → aggregates (by_category, by_severity, by_status, by_agent, reports_without_friction) + reports
+
+ledger_update_ax_feedback(entry_ids[1-50], status, resolution?, duplicate_of?)
+  resolution with status 'open' → error; duplicate_of with a status other than 'dismissed' → error
+  updateAxEntryStatus() under the lock: set status; resolved/dismissed stamp resolved_at (+ resolution);
+  open clears both → { updated, not_found, duplicate_pointers_repointed }
+  duplicate_of is forwarded to updateAxEntryStatus (dismissed only), validated before any mutation (survivor exists, is not in the id list, has no duplicate_of itself; else throws,
+  nothing written); dependants of just-retired ids are re-pointed to the new survivor (one-hop invariant) and counted as
+  pointersRepointed; open/resolved clear duplicate_of, plain dismissed keeps it; duplicate ids are tolerated
+
+ledger_delete_ax_feedback(entry_ids[1-50])
+  deleteAxEntries() under the lock: remove entries; a report emptied by the call is removed;
+  duplicate_of pointers naming a deleted id are cleared (store returns pointersCleared; tolerates empty reports and duplicate ids)
+  → { deleted, not_found, reports_removed, duplicate_pointers_cleared }
+```
+
+### X.3: AX sink import and recovery
+
+```
+ledger_import_ax_feedback(cwd_path, repository_name?)
+  resolveAxTarget()        → store + repo name (no project lookup: imported reports carry no project)
+  readAxFeedbackFile()     → an invalid store throws here; the sink is not touched
+  claimAxSink(cwd_path)    → { none } | { claimed } (sink renamed to ax-feedback.jsonl.importing, then read)
+                             | { resumed } (set-aside left by an interrupted run; more_pending when a fresh sink also exists)
+                             symlink, non-regular file or > 1 MiB → throws before any rename
+  parseAxSinkText()        → items + skipped lines (lenient; unknown category → other)
+  importAxReports()        → one locked write, multiset identity-key dedupe against stored entries
+  releaseAxSink()          → removes the set-aside, only after the write succeeded
+  readAxFeedbackFile()     → total_reports, no_friction_reports
+  → { repository, sink, imported, already_imported, skipped[<=50], skipped_total, normalized_categories,
+      set_aside_removed, total_reports }
+
+Recovery: a crash or error after claim leaves ax-feedback.jsonl.importing. The next call resumes it; items
+already stored are counted in already_imported and not added again, then the set-aside is removed.
+more_pending true means a fresh sink is waiting: call the tool again.
+```

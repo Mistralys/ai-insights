@@ -126,6 +126,27 @@ export function deriveRepoName(projectPath: string, resolvedRoot?: string | null
   return name;
 }
 
+/**
+ * Derives the repository namespace key from a workspace root directory.
+ *
+ * {@link deriveRepoName} infers the repository from a plan folder path by
+ * walking up from `docs/agents/plans/{slug}`. A workspace root has no such
+ * path, so a synthetic plan path (`{root}/docs/agents/plans/synthetic-slug`)
+ * is built that places the repository root exactly at `cwdPath`, and the
+ * regular derivation is reused. The synthetic path is never touched on disk.
+ *
+ * Pure — no filesystem access.
+ *
+ * @param cwdPath - Absolute path to the workspace (repository) root
+ * @returns Lowercase repository name, or `'unknown'` when it cannot be derived
+ */
+export function deriveRepoNameFromWorkspaceRoot(cwdPath: string): string {
+  if (!cwdPath) {
+    return 'unknown';
+  }
+  return deriveRepoName(`${cwdPath}/docs/agents/plans/synthetic-slug`);
+}
+
 // ---------------------------------------------------------------------------
 // Slug resolution helper
 // ---------------------------------------------------------------------------

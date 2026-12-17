@@ -22,6 +22,7 @@ import { createRequire } from 'module';
 import { generateNameMapping, writeNameMapping, nameMappingPath } from './lib/name-mapping.js';
 import { checkAgentsOverview, writeAgentsOverview } from './lib/agents-overview.js';
 import { validateInsightFieldsInDirs } from './lib/insight-validation.js';
+import { validateAxFieldsInDirs, checkRenderedAxBranches } from './lib/ax-validation.js';
 import { validateSubagentReferences } from './lib/subagent-reference-validation.js';
 import { checkPhilosophyToneInDirs } from './lib/philosophy-tone.js';
 import { checkChangelogEntrySize } from './lib/changelog-size-check.js';
@@ -172,6 +173,32 @@ const checks = [
       path.join(ROOT, 'personas', 'standalone', 'src', 'meta'),
       path.join(ROOT, 'personas', 'ledger-support', 'src', 'meta'),
     ]),
+  },
+  {
+    id: 'ax-fields',
+    label: 'AX Feedback source validation',
+    severity: 'error',
+    // Include / ax_agent / ax_ledger / mcp_tools consistency per persona.
+    // Comment-wrapped includes are inert via the library's stripComments.
+    run: () => validateAxFieldsInDirs(
+      ['ledger', 'standalone', 'ledger-support'].map(suite => ({
+        metaDir:    path.join(ROOT, 'personas', suite, 'src', 'meta'),
+        contentDir: path.join(ROOT, 'personas', suite, 'src', 'content'),
+      })),
+      { stripComments: stripCommentsFn },
+    ),
+  },
+  {
+    id: 'ax-rendered',
+    label: 'rendered AX Feedback branch validation',
+    severity: 'error',
+    // Runs its own in-memory build (check mode, no writes), independent of
+    // the subagent-refs build, so neither check depends on the other.
+    run: async () => {
+      const config  = _require(CONFIG);
+      const summary = await libraryModule.build({ ...config, check: true });
+      return checkRenderedAxBranches(summary.results);
+    },
   },
   {
     id: 'subagent-refs',

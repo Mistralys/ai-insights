@@ -9,6 +9,13 @@ const CWD_PATH_PARAM =
   '- **cwd_path** (string): Workspace root — auto-detects the active project. Pass this if you don\'t have project_path yet.';
 const PROJECT_PATH_PARAM =
   '- **project_path** (string): Plan folder path — use if already known; takes precedence over cwd_path if both are provided.';
+// Repository resolution params shared by the four AX feedback tools (repository-local; no global scope).
+const AX_REPO_PARAMS = [
+  '- **repository_name** (string): Explicit repository name (lowercase folder name). Takes precedence over project_path and cwd_path',
+  '- **project_path** (string): Plan folder path; the repository (and the project stamp) is derived from it',
+  '- **cwd_path** (string): Workspace root (a repository root); the repository is derived from it',
+  'At least one of repository_name, project_path or cwd_path is required.',
+].join('\n');
 
 export const TOOL_HELP: Record<string, string> = {
   overview: `
@@ -44,6 +51,11 @@ export const TOOL_HELP: Record<string, string> = {
 | ledger_update_pipeline_progress | cwd_path or project_path, work_package_id, type, summary | Update summary of IN_PROGRESS pipeline without completing it |
 | ledger_add_observation | cwd_path or project_path, work_package_id, pipeline_type, type, priority, note, loc (optional) | Add observation to pipeline |
 | ledger_add_project_comment | cwd_path or project_path, type, priority, agent, note | Add project-level comment |
+| ledger_add_ax_feedback | repository_name or project_path or cwd_path, agent, entries | Record a session's AX (agent experience) feedback report; entries: [] means no friction |
+| ledger_list_ax_feedback | repository_name or project_path or cwd_path | List AX feedback reports with aggregates (optional: scope, status) |
+| ledger_update_ax_feedback | repository_name or project_path or cwd_path, entry_ids, status | Set the status of AX feedback entries (optional: resolution, duplicate_of to retire duplicates) |
+| ledger_delete_ax_feedback | repository_name or project_path or cwd_path, entry_ids | Delete AX feedback entries by id (clears duplicate pointers to them) |
+| ledger_import_ax_feedback | cwd_path | Idempotently import the standalone AX sink (docs/agents/ax-feedback.jsonl) into the AX store (optional: repository_name) |
 | ledger_get_next_action | cwd_path or project_path, agent_role | Get next recommended action (optional: max_results for batch mode) |
 | ledger_get_handoff_status | cwd_path or project_path, current_agent | Check handoff status |
 | ledger_add_insight | scope, title, content, category, tags | Add a reusable insight to the knowledge base |
@@ -836,6 +848,156 @@ ${PROJECT_PATH_PARAM}
   "agent": "Developer",
   "note": "Considered alternative approach but chose current one for simplicity"
 }
+\`\`\`
+`,
+
+  // --- AX Feedback ---
+
+  ledger_add_ax_feedback: `
+# ledger_add_ax_feedback
+
+Record this session's AX (agent experience) feedback as ONE report. Make one call per session, not one per entry. AX feedback is stored per repository.
+
+## Required Parameters
+- **agent** (string): Your agent name (the persona's ax_agent value), 1-100 chars
+- **entries** (array): Friction entries, 0-3. An empty array (\`entries: []\`) records "No friction encountered" — the no-friction convention; still call the tool so the session is counted
+
+Each entry:
+- **category** (string, required): "tooling", "context", "instructions", "handoff", "codebase" or "other"
+- **severity** (string, required): "low", "medium" or "high"
+- **evidence** (string, required): What happened, 1-2000 chars
+- **improvement** (string, optional): Suggested improvement, 1-2000 chars
+- **loc** (string, optional): Tool, command, document or file where the friction happened, 1-300 chars
+
+## Optional Parameters
+- **agent_version** (string): Persona version, 1-50 chars
+${AX_REPO_PARAMS}
+
+## Response
+\`{ report_id, entry_ids, recorded_at, entry_count, total_reports }\`
+
+## Example
+\`\`\`json
+{
+  "cwd_path": "/path/to/repo",
+  "agent": "Developer",
+  "agent_version": "1.2.0",
+  "entries": [
+    {
+      "category": "tooling",
+      "severity": "medium",
+      "evidence": "ledger_begin_work returned a stale pipeline error on re-entry.",
+      "improvement": "Include the pipeline id in the error.",
+      "loc": "ledger_begin_work"
+    }
+  ]
+}
+\`\`\`
+
+No friction:
+\`\`\`json
+{ "cwd_path": "/path/to/repo", "agent": "Developer", "entries": [] }
+\`\`\`
+`,
+
+  ledger_list_ax_feedback: `
+# ledger_list_ax_feedback
+
+List AX feedback reports with aggregates. AX feedback is repository-local: it has no global scope. The "scope" parameter only narrows within the resolved repository.
+
+## Required Parameters
+${AX_REPO_PARAMS}
+
+## Optional Parameters
+- **scope** (string): "repository" (default) lists the whole repository; "project" lists only reports stamped with the resolved project and requires a resolvable project (project_path, or a cwd_path inside a ledger project)
+- **status** (string): Entry status filter — "open", "resolved", "dismissed" or "all" (default)
+
+## Response
+\`{ repository, scope, status_filter, total_reports, reports_without_friction, total_entries, by_category, by_severity, by_status, by_agent, reports }\`
+
+Category values: tooling, context, instructions, handoff, codebase, other. Severity values: low, medium, high. Status values: open, resolved, dismissed.
+
+## Example
+\`\`\`json
+{
+  "cwd_path": "/path/to/repo",
+  "scope": "repository",
+  "status": "open"
+}
+\`\`\`
+`,
+
+  ledger_update_ax_feedback: `
+# ledger_update_ax_feedback
+
+Change the status of AX feedback entries by id, in one batch. Entry content is not editable.
+
+## Required Parameters
+- **entry_ids** (string[]): Entry ids (UUIDs), 1-50
+- **status** (string): "open", "resolved" or "dismissed"
+${AX_REPO_PARAMS}
+
+## Optional Parameters
+- **resolution** (string): Note on the plan or change that closed the entry, 1-1000 chars. Only with status "resolved" or "dismissed"
+- **duplicate_of** (string): Id of the surviving entry the given entries duplicate. Only with status "dismissed". The survivor must exist and must not itself be a duplicate (one hop only); entries already pointing at a retired entry are re-pointed to the survivor
+
+## Response
+\`{ updated, not_found, duplicate_pointers_repointed }\` — unknown ids are returned in not_found.
+
+## Example
+\`\`\`json
+{
+  "cwd_path": "/path/to/repo",
+  "entry_ids": ["6f1c2a4e-0b7d-4c1e-9a52-3d8e5f7a1b90"],
+  "status": "resolved",
+  "resolution": "Fixed in plan 2026-12-16-ax-feedback-ms01-persistence"
+}
+\`\`\`
+`,
+
+  ledger_delete_ax_feedback: `
+# ledger_delete_ax_feedback
+
+Delete AX feedback entries by id, in one batch. A report whose last entry is deleted is removed too.
+
+## Required Parameters
+- **entry_ids** (string[]): Entry ids (UUIDs), 1-50
+${AX_REPO_PARAMS}
+
+## Response
+\`{ deleted, not_found, reports_removed, duplicate_pointers_cleared }\` — duplicate_pointers_cleared counts the \`duplicate_of\` pointers of other entries that referenced a deleted entry and were removed.
+
+## Example
+\`\`\`json
+{
+  "cwd_path": "/path/to/repo",
+  "entry_ids": ["6f1c2a4e-0b7d-4c1e-9a52-3d8e5f7a1b90"]
+}
+\`\`\`
+`,
+
+  ledger_import_ax_feedback: `
+# ledger_import_ax_feedback
+
+Import the transient AX sink written by standalone agents (\`docs/agents/ax-feedback.jsonl\` under the repository root) into the repository's AX store. The sink path is fixed by the server; no path can be passed. The import is idempotent: lines already stored are not added again, so an interrupted run is recovered by running the tool again. Imported reports are open and carry no project.
+
+## Required Parameters
+- **cwd_path** (string): Repository root that holds the sink
+
+## Optional Parameters
+- **repository_name** (string): Explicit repository name (lowercase folder name). Takes precedence over the name derived from cwd_path
+
+## Behaviour
+The store is read first; an unreadable store file is an error and the sink stays untouched. The sink is renamed to \`docs/agents/ax-feedback.jsonl.importing\`, parsed leniently (bad lines are skipped and reported), appended in one write, and the set-aside is removed only after that write. A leftover set-aside from an interrupted run is resumed; if a fresh sink exists as well, \`sink.more_pending\` is true — run the tool again. A sink that is oversize, not a regular file or a symlink is refused. Unknown categories are imported as "other".
+
+## Response
+\`{ repository, sink: { state, lines_read, more_pending }, imported: { reports, entries, no_friction_reports, report_ids, entry_ids }, already_imported, skipped, skipped_total, normalized_categories, set_aside_removed, total_reports }\`
+
+sink.state is "none" (no sink), "claimed" or "resumed". skipped lists at most 50 lines ({ line, reason, text }); skipped_total has the full count.
+
+## Example
+\`\`\`json
+{ "cwd_path": "/path/to/repo" }
 \`\`\`
 `,
 

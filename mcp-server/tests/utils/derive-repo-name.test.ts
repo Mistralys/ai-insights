@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deriveRepoName } from '../../src/utils/ledger-root.js';
+import { deriveRepoName, deriveRepoNameFromWorkspaceRoot } from '../../src/utils/ledger-root.js';
 
 describe('deriveRepoName', () => {
   it('returns the repo name from a standard 4-level-deep plan path', () => {
@@ -60,5 +60,36 @@ describe('deriveRepoName', () => {
   it('derives repo name from a title-case Docs/Agents path (Windows)', () => {
     const winPath = 'C:\\Users\\dev\\starfield-load-order-manager\\Docs\\Agents\\plans\\2026-07-21-lcs-diff-pipeline';
     expect(deriveRepoName(winPath)).toBe('starfield-load-order-manager');
+  });
+});
+
+describe('deriveRepoNameFromWorkspaceRoot', () => {
+  it('derives the name from a POSIX workspace root', () => {
+    expect(deriveRepoNameFromWorkspaceRoot('/repos/ai-insights')).toBe('ai-insights');
+  });
+
+  it('derives the name from a Windows workspace root', () => {
+    expect(deriveRepoNameFromWorkspaceRoot('C:\\Users\\user\\cli-menu')).toBe('cli-menu');
+  });
+
+  it('derives the name from a mixed-separator path', () => {
+    expect(deriveRepoNameFromWorkspaceRoot('C:/Users/user\\cli-menu')).toBe('cli-menu');
+  });
+
+  it('lowercases the name', () => {
+    expect(deriveRepoNameFromWorkspaceRoot('/repos/AI-Insights')).toBe('ai-insights');
+  });
+
+  it('returns "unknown" for an empty string', () => {
+    expect(deriveRepoNameFromWorkspaceRoot('')).toBe('unknown');
+  });
+
+  it('returns "unknown" for an unsafe name', () => {
+    expect(deriveRepoNameFromWorkspaceRoot('/repos/my repo')).toBe('unknown');
+  });
+
+  it('matches deriveRepoName for the equivalent synthetic plan path', () => {
+    expect(deriveRepoNameFromWorkspaceRoot('/repos/ai-insights'))
+      .toBe(deriveRepoName('/repos/ai-insights/docs/agents/plans/synthetic-slug'));
   });
 });

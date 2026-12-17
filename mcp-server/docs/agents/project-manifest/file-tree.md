@@ -121,6 +121,7 @@ mcp-server/
 │   │       └── run-log-handlers.ts  # handleListRunLogs (optional legacyLogsDir migration), handleGetRunLog — thin wrappers adding slug validation over log-resolver.ts
 │   │
 │   ├── schema/                  # Zod schemas and type definitions
+│   │   ├── ax-feedback.ts       # AX (agent experience) feedback schemas: AX_CATEGORIES / AxCategory, AX_STATUSES / AxStatus, AX_MAX_ENTRIES_PER_REPORT, AX_MAX_BATCH_IDS and field-bound constants (AX_AGENT_MAX, AX_AGENT_VERSION_MAX, AX_EVIDENCE_MAX, AX_IMPROVEMENT_MAX, AX_LOC_MAX, AX_RESOLUTION_MAX), AX_SINK_MAX_BYTES (1 MiB cap on the standalone AX sink file, enforced by the importer's file I/O, not the parser); strict input schemas AxFeedbackEntryInputSchema and AxStatusUpdateInputSchema; permissive storage schemas AxFeedbackEntrySchema (optional duplicate_of string), AxFeedbackReportSchema, AxFeedbackFileSchema (version 1); AxStatusUpdateInputSchema gains an optional UUID duplicate_of (dismissed only)
 │   │   ├── common.ts            # Cross-domain shared constants: SLUG_REGEX — canonical source of truth for slug validation; imports only zod (no circular-import risk regardless of consumer count); also exports uuidField() (z.guid(), lenient v3-compatible UUID validator for all UUID fields) alongside the numeric tool-input helpers; SLUG_REGEX used by InsightSchema, StoreEntrySchema, RepositoryEntrySchema, and gui/api-repos.ts (WP-001, rework-1)
 │   │   ├── enums.ts             # Status enums derived from shared/workflow-manifest.json
 │   │   ├── knowledge.ts         # InsightScope ('global'|'repository'), InsightSchema / Insight (fields: id, scope, repository_name?, origin_plan?, title, content, category, tags, source, created_at, updated_at?, confidence, superseded_by?), KnowledgeStoreSchema / KnowledgeStore — Zod schemas for the knowledge accumulation system; re-exports SLUG_REGEX from schema/common.ts (@deprecated — migrate new consumers to common.ts directly; two legacy consumers remain: src/storage/knowledge-store.ts and src/tools/knowledge.ts) (WP-001)
@@ -135,6 +136,8 @@ mcp-server/
 │   ├── storage/                 # File I/O abstractions
 │   │   ├── json-state-file.ts   # readJsonStateFile (missing / parsed / unparsable; other I/O errors rethrown) and keepCorruptCopy (byte-identical `.corrupt-{stamp}` copy, never renames) — shared read primitive of the error-code state files
 │   │   ├── atomic-writer.ts     # Atomic write-to-temp-then-rename
+│   │   ├── ax-feedback-store.ts # Repository-level AX feedback store over {storePath}/.ax-feedback/{repoName}.json: axFeedbackDir, axFeedbackPath, AxFeedbackFileInvalidError, readAxFeedbackFile (lock-free), appendAxReport, importAxReports (idempotent sink import: multiset identity-key filter of already-stored items, regroup into chunks, one locked append), updateAxEntryStatus, deleteAxEntries (own lock scope, report-and-stop on invalid files)
+│   │   ├── ax-sink-file.ts      # AX sink file handshake: AX_SINK_RELATIVE_PATH (docs/agents/ax-feedback.jsonl), AX_SINK_SET_ASIDE_RELATIVE_PATH (+ .importing), claimAxSink(repoRoot) (rename-aside claim, set-aside-first resume, discriminated union state none|claimed|resumed, lstat regular-file and AX_SINK_MAX_BYTES checks), releaseAxSink(repoRoot) (idempotent unlink); only rename/lstat/readFile/unlink
 │   │   ├── task-store.ts        # Per-store task file layer over {storePath}/.tasks/tasks.json: taskDir, taskFilePath, readTaskFile (ok | invalid; missing file = empty), mutateTaskFile (locked read-modify-write; throws TaskFileInvalidError on an unreadable file), TaskFileInvalidError; uses TaskFileSchema from schema/task.ts
 │   │   ├── task-collection.ts   # Cross-store task collection shared by MCP tools and GUI API: resolveTaskStores, resolveDefaultTaskStore, loadAllTasks, matchesFilters, listTasks, searchTasks, getTask, createTask, updateTask, deleteTask, reorderTasks; typed errors TaskNotFoundError, TaskStoreNotFoundError, TaskValidationError (re-exports TaskFileInvalidError)
 │   │   ├── file-lock.ts         # File locking with proper-lockfile; withLock(storageDir, fn); DEFAULT_LOCK_OPTIONS (frozen) + module-level activeLockOptions; __setLockRetryForTesting()/__resetLockOptionsForTesting() — @internal test-only retry-policy seam (see constraints-testing.md)
@@ -156,6 +159,7 @@ mcp-server/
 │   │   ├── knowledge.ts         # ledger_add_insight, ledger_search_insights, ledger_list_insights, ledger_update_insight, ledger_delete_insight — knowledge accumulation tools; IDs are UUID v4 strings generated via crypto.randomUUID(); in multi-store mode, search/list iterate stores directly to capture owning storeId per insight (WP-001/003)
 │   │   ├── tasks.ts             # ledger_add_task, ledger_get_task, ledger_list_tasks, ledger_search_tasks, ledger_update_task, ledger_delete_task — thin wrappers over storage/task-collection.ts; optional store_id on add/list/search; colour and store validated in the handler (isError); exports _internal and register()
 │   │   ├── observations.ts      # ledger_add_observation, ledger_add_project_comment
+│   │   ├── ax-feedback.ts       # ledger_add_ax_feedback, ledger_list_ax_feedback, ledger_update_ax_feedback, ledger_delete_ax_feedback, ledger_import_ax_feedback — repository-level AX feedback tools over storage/ax-feedback-store.ts; shared resolveAxTarget() (precedence repository_name > project_path > cwd_path); never touches project-ledger.json, .meta.json or WP files; exports _internal and register()
 │   │   ├── pipeline.ts          # ledger_start_pipeline, ledger_complete_pipeline, ledger_cancel_pipeline, ledger_update_pipeline_progress
 │   │   ├── project-lifecycle.ts # ledger_detect_project, ledger_get_project_status, ledger_initialize_project, ledger_list_projects, ledger_complete_synthesis
 │   │   ├── standalone-import.ts # ledger_import_standalone — imports a completed standalone developer plan execution into the project ledger; Zod schema (project_path/cwd_path/project_summary); validation pipeline (path present → basename convention → plan.md → synthesis.md → optional usage-scenarios.md detection → duplicate slug); delegates writes to LedgerStore.importStandaloneProject(); archives authored source files only (never scenario-coverage.md); exports _internal and register()
@@ -186,6 +190,7 @@ mcp-server/
 │       ├── runner.ts            # classifyRunner(clientInfo) — normalises raw MCP clientInfo.name into a stable RunnerType enum; exports RunnerType, RunnerInfo, ClientInfo types; used by initializeProject to stamp runner metadata on new projects
 │       ├── server-version.ts      # Reads MCP server version from package.json
 │       ├── store-resolution.ts    # extractLedgerRoot(), resolveMultiStoreLedgerRoot() — shared multi-store ledger root resolution utility; imports only store-context.ts and ledger-root.ts
+│       ├── ax-sink-parser.ts      # Pure AX sink parser (no I/O): parseAxSinkText() -> { items, skipped }, groupImportItems() -> report drafts, frictionIdentityKey() / noFrictionIdentityKey() / importItemIdentityKey(), AX_SKIP_TEXT_MAX; lenient per-line validation with its own input bounds
 │       ├── synthesis-parser.ts    # parseOutcomeSummary() — extracts an Outcome Summary section (## or ###) from a synthesis Markdown string, bounded by the next ##/### heading or EOF; falls back to first bullet of an Implementation Summary section; returns null when neither section yields content; pure utility, zero dependencies
 │       ├── timestamp.ts           # Timestamp formatting
 │       ├── workspace-versions.ts  # captureWorkspaceVersions() — reads mcpServer, personas, orchestrator versions from disk
@@ -277,6 +282,7 @@ mcp-server/
     │   └── update-pipeline-stages-recovery.test.ts  # Tool-driven end-to-end reopen-then-restage recovery (modelled on rework-limit.test.ts, no seeded stage list or counters): create a 4-stage WP, walk it to COMPLETE, reopen via ledger_update_work_package_status (COMPLETE -> IN_PROGRESS), add security-audit via ledger_update_pipeline_stages, confirm the Security Auditor's RUN_SECURITY_AUDIT recommendation and startPipeline acceptance, confirm the audit PASS re-engages code-review then documentation, and confirm the WP finalizes COMPLETE
     │
     ├── schema/                  # Schema validation tests
+    │   ├── ax-feedback.test.ts  # Unit tests for src/schema/ax-feedback.ts: strict input schemas, permissive storage schemas, field bounds
     │   ├── project-archiving-schema.test.ts
     │   ├── project-meta-runner.test.ts  # 10 backward-compatibility tests (WP-005 verification of WP-001 AC5): ProjectMetaSchema and RootIndexSchema accept runner fields when present (orchestrator, vscode, claude-code), accept empty strings for runner_client/runner_version, reject invalid enum values, and parse cleanly without runner fields (legacy fixture and full real-world legacy project-ledger.json simulation)
     │   ├── repository-registry.test.ts  # Schema-level tests for RepositoryEntrySchema, RepositoryRegistrySchema, and StrategicVisionSchema
@@ -286,6 +292,8 @@ mcp-server/
     │   └── work-package-schema.test.ts  # Zod parse-level tests (24 tests)
     │
     ├── storage/                 # Storage layer tests
+        ├── ax-feedback-store.test.ts  # Unit tests for storage/ax-feedback-store.ts: append, idempotent import, status update, delete, missing file, invalid-file report-and-stop, lock scope
+        ├── ax-sink-file.test.ts  # Unit tests for storage/ax-sink-file.ts: claim, resume, release, non-regular-file and size-cap refusal (temp directories)
         ├── cross-device-portability.test.ts  # 6 tests for cross-device portability (AC-5, AC-6 of WP-004): searchKnowledge() cross-store dedup by UUID insight id (first-seen wins), listKnowledge() cross-store dedup, and dynamic store discovery — adding a new store path to StoreRouter immediately exposes its .repositories.json and projects via listAllProjects() and getMergedRegistry() without any additional registration step (cross-device ledger sync plan, WP-004)
         ├── knowledge-store-exclusion.test.ts  # Tests that knowledge store paths are excluded from project storage operations
         ├── knowledge-store.test.ts  # KnowledgeStoreManager unit tests
@@ -303,6 +311,9 @@ mcp-server/
         ├── store-context.test.ts       # 8 unit tests for store-context.ts singleton accessor (cross-device ledger sync plan, WP-005): getStoreRouter() and getMultiStoreManager() throw before init (tested in a 'before setStoreContext()' describe block that must remain first in the file — Vitest runs describe blocks sequentially so the singleton is undefined only because no setStoreContext() call has run yet); after-init tests: getStoreRouter()/getMultiStoreManager() return the set instances, legacy mode isMultiStoreMode()=false, multi-store mode isMultiStoreMode()=true, idempotent re-initialization (later calls overwrite), StoreRouter auto-creates configured directories on construction
         └── slug-resolution.test.ts  # Tests for slug resolution across project namespaces
     ├── tools/                   # Tool-level tests
+    │   ├── ax-feedback.test.ts      # Tests for the add, list, update and delete ledger_*_ax_feedback tools, repository resolution precedence and registration of all five
+    │   ├── ax-feedback-category-parity.test.ts  # Parity check: AX_CATEGORIES against the category bullets of the AX persona partial (authored in WP-008; keep this file name)
+    │   ├── ax-feedback-import.test.ts  # Tests for ledger_import_ax_feedback against temporary repository directories: claim/resume/recovery, store-first read, size/symlink refusal, skipped cap, repository_name override, multi-store rejection, concurrent import and append
     │   ├── begin-work.test.ts
     │   ├── cancelled-status.test.ts
     │   ├── cascade-reblock.test.ts
@@ -357,6 +368,7 @@ mcp-server/
         ├── project-reset.test.ts
         ├── runner.test.ts       # 10 unit tests for classifyRunner() (WP-005 verification of WP-001 ACs): all four output variants (vscode, claude-code, orchestrator, unknown), undefined input without throw, empty-string name, unrecognized client name, case-insensitive substring matching (vscode keyword, Claude uppercase, langchain variants), and raw runner_client/runner_version value preservation
         ├── store-resolution.test.ts  # 11 unit tests for extractLedgerRoot and resolveMultiStoreLedgerRoot: string input, object input, null input, undefined input, RequestHandlerExtra-shaped object (constraint-58 guard), test override short-circuit, store-context-not-initialized fallback, single-store mode fallback, registered repo resolution, unregistered repo fallback, and null project root
+        ├── ax-sink-parser.test.ts  # Unit tests for utils/ax-sink-parser.ts: skip rules, normalisation, grouping/chunking, identity keys
         ├── synthesis-parser.test.ts  # 17 unit tests for parseOutcomeSummary(): present (AC-1), fallback to first Implementation Summary bullet (AC-2), both absent returns null (AC-3), malformed input (AC-4), plus edge cases (empty section, multi-paragraph, whitespace-only body, asterisk bullets, h4 sub-headings, no-newline EOF); uses doc() helper to reduce boilerplate
         ├── timestamp.test.ts
         ├── workflow-helpers.test.ts

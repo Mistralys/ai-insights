@@ -92,7 +92,9 @@ personas/
 │   ├── README.md
 │   ├── src/                           # Source templates (hand-edited)
 │   │   ├── meta/                      # Per-persona YAML files (slug.yaml); _shared.yaml sets mcp_server_name
+│   │   │   └── ledger-ax-curator.yaml  # AX Curator persona metadata (sole holder of the AX lifecycle tools)
 │   │   └── content/                   # Per-persona content templates (slug.md)
+│   │       └── ledger-ax-curator.md    # AX Curator persona content
 │   ├── vs-code/                       # [generated] VS Code persona files (.agent.md)
 │   ├── claude-code/                   # [generated] Claude Code persona files (.md)
 │   └── deep-agents/                   # [generated] Deep Agents persona files (.md)

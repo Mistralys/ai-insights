@@ -4,7 +4,9 @@ description: "Analyze codebase changes, identify documentation gaps, and update 
 vs_file_name: documentation-curator.agent.md
 id: standalone-documentation-curator
 cc_file_name: documentation-curator.md
+ax_agent: Documentation Curator
 changelog: |
+  1.8.0 (2026-12-16): The shared `ax-feedback` section now records the AX Feedback report to the transient, gitignored `docs/agents/ax-feedback.jsonl` sink under the agent name `Documentation Curator`; the persona declares `ax_agent`.
   1.7.3 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
   repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
   The shared `ax-feedback` section now lists the six friction categories a report may use and

@@ -4,7 +4,9 @@ description: "Audit unit test coverage of specific codebase modules — identify
 vs_file_name: unit-test-auditor.agent.md
 id: standalone-unit-test-auditor
 cc_file_name: unit-test-auditor.md
+ax_agent: Unit Test Auditor
 changelog: |
+  1.3.0 (2026-12-16): The shared `ax-feedback` section now records the AX Feedback report to the transient, gitignored `docs/agents/ax-feedback.jsonl` sink under the agent name `Unit Test Auditor`; the persona declares `ax_agent`.
   1.2.3 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
   repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
   The shared `ax-feedback` section now lists the six friction categories a report may use and

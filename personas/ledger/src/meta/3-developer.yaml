@@ -4,7 +4,10 @@ vs_file_name: 3-dev.agent.md
 id: ledger-3-dev
 cc_file_name: 3-developer.md
 da_file_name: 3-developer.md
+ax_agent: Developer
+ax_ledger: true
 changelog: |
+  3.22.0 (2026-12-16): Added the `ledger_add_ax_feedback` row to `mcp_tools`, so the Developer can record its AX Feedback report as a durable ledger entry. The persona now declares `ax_agent` and `ax_ledger`, so the shared `ax-feedback` section records through the ledger instead of a standalone sink file.
   3.21.1 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
   repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
   The shared `ax-feedback` section now lists the six friction categories a report may use and
@@ -142,6 +145,8 @@ mcp_tools:
     purpose: "Read full WP detail (status, pipelines, acceptance criteria)."
   - tool: ledger_search_insights
     purpose: "Search knowledge store for coding principles and patterns relevant to the current implementation."
+  - tool: ledger_add_ax_feedback
+    purpose: "Record this session's AX Feedback report once, at the AX Feedback step."
   - tool: ledger_help
     note_only: true
     purpose: "Get usage documentation and examples for any ledger tool."

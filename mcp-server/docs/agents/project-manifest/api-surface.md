@@ -574,6 +574,89 @@ Appends to the summary array of the most recent `IN_PROGRESS` pipeline without c
 
 ---
 
+### AX Feedback Tools (`src/tools/ax-feedback.ts`)
+
+Persist and manage the `## AX Feedback` block agents emit at session end. The log is repository-level (`{storePath}/.ax-feedback/{repoName}.json`) and independent of any ledger project: these tools never modify `project-ledger.json`, `.meta.json` or WP files, and work for a repository with no ledger project. Registered in `TOOL_MODULES` after `observations`.
+
+**Target vs project stamp:** `resolveAxTarget(args, testOverride?)` returns `{ storePath, repoName }` only and performs no project lookup. The exported, never-throwing `resolveAxProject(args)` returns the plan slug (from `project_path`, else `cwd_path` inside a ledger project) or `undefined`; only add and list call it, so update and delete do no project lookup. `ledger_add_ax_feedback` takes `total_reports` from the store's `appendAxReport` return value.
+
+**Repository resolution (add, list, update, delete; import uses `cwd_path` as the repository root and `repository_name` only to override the name):** `repository_name` > `project_path` > `cwd_path`. Common optional params on every tool: `repository_name`, `project_path`, `cwd_path`. The store is resolved like `knowledge.ts` (multi-store router, else the legacy ledger root). A name that derives to `unknown`, or in multi-store mode a repository no store owns, is rejected. An unparsable or invalid store file yields an `isError` result naming the path; it is never overwritten.
+
+#### `ledger_add_ax_feedback`
+
+```typescript
+(args: {
+  agent: string;            // 1-100 chars
+  agent_version?: string;
+  entries: AxFeedbackEntryInput[]; // 0-3; an empty array records "No friction encountered"
+  // + repository_name?, project_path?, cwd_path?
+}) => Promise<MCPResult> // { report_id, entry_ids, recorded_at, entry_count, total_reports }
+```
+
+One call per session report. Assigns UUIDs to the report and each entry; stamps `project` when resolvable (no failure when detection fails). Unknown category or severity, over-long fields and more than three entries are rejected.
+
+#### `ledger_list_ax_feedback`
+
+```typescript
+(args: {
+  scope?: 'repository' | 'project'; // default 'repository'; 'project' requires a resolvable project
+  status?: 'open' | 'resolved' | 'dismissed' | 'all'; // default 'all'
+  // + repository_name?, project_path?, cwd_path?
+}) => Promise<MCPResult>
+```
+
+Returns reports in recording order with `total_reports`, `reports_without_friction`, `total_entries`, `by_category` (six known keys always present, unknown stored values appended), `by_severity`, `by_status` and `by_agent`. No-friction reports appear only under `status: 'all'`.
+
+#### `ledger_update_ax_feedback`
+
+```typescript
+(args: {
+  entry_ids: string[];  // UUIDs, 1-50
+  status: 'open' | 'resolved' | 'dismissed'; // required
+  resolution?: string;  // only with resolved or dismissed
+  duplicate_of?: string; // survivor entry UUID; rejected unless status is 'dismissed'
+  // + repository_name?, project_path?, cwd_path?
+}) => Promise<MCPResult> // { updated, not_found, duplicate_pointers_repointed }
+```
+
+Batch status change. Stamps `resolved_at` on resolve/dismiss, clears `resolved_at` and `resolution` on reopen; entry content is never edited. Unknown ids are reported in `not_found`. With `duplicate_of`, the batch is retired as duplicates of one survivor; a bad survivor yields a clear error and nothing is written. `duplicate_pointers_repointed` counts existing duplicate pointers moved to the new survivor.
+
+#### `ledger_import_ax_feedback`
+
+```typescript
+(args: {
+  cwd_path: string;          // required: repository root holding docs/agents/ax-feedback.jsonl
+  repository_name?: string;  // overrides the name derived from cwd_path
+}) => Promise<MCPResult>
+// { repository, sink: { state: 'none'|'claimed'|'resumed', lines_read, more_pending },
+//   imported: { reports, entries, no_friction_reports, report_ids, entry_ids },
+//   already_imported, skipped (max 50), skipped_total, normalized_categories,
+//   set_aside_removed, total_reports }
+```
+
+Imports the transient sink written by standalone agents. There is no path parameter: the sink and its `.importing` set-aside are server constants under `cwd_path` (`src/storage/ax-sink-file.ts`). Sequence: `resolveAxTarget` (no project lookup, so imported reports carry no `project`), `readAxFeedbackFile` (an invalid store fails before the sink is touched), `claimAxSink`, `parseAxSinkText`, `importAxReports` (one locked write), `releaseAxSink` only after that write, then a re-read for `total_reports` and `no_friction_reports`. A failed run leaves the set-aside in place and the next call resumes it; `already_imported` shows what the store already held. Oversize, non-regular or symlinked sinks are refused without a rename.
+
+#### AX schema and sink parser additions (`src/schema/ax-feedback.ts`, `src/utils/ax-sink-parser.ts`)
+
+- `AxFeedbackEntrySchema` (storage) carries an optional permissive `duplicate_of: string`. `AxStatusUpdateInputSchema` accepts an optional UUID `duplicate_of`, documented as valid only with status `dismissed`.
+- `AX_SINK_MAX_BYTES` (1 MiB) is the cap for the standalone AX sink file. The parser does not enforce it; the file-reading importer must, and must guard the sink path against symlinks.
+- `parseAxSinkText(text): { items: AxImportItem[]; skipped: AxSkippedLine[] }` — pure and lenient. Blank lines are ignored; invalid lines are skipped with line number, reason and text truncated to `AX_SKIP_TEXT_MAX` (300). Unknown keys are ignored, an unknown category imports as `other` (`normalized: true`), `category: none` yields a no-friction item.
+- `groupImportItems(items): AxReportDraft[]` — friction items grouped by (agent, agent version, date) in first-appearance order, chunked by `AX_MAX_ENTRIES_PER_REPORT`; each no-friction item becomes its own empty report.
+- `frictionIdentityKey()`, `noFrictionIdentityKey()`, `importItemIdentityKey()` — stable, collision-safe (JSON-array) keys used to decide "already stored".
+
+#### `ledger_delete_ax_feedback`
+
+```typescript
+(args: {
+  entry_ids: string[]; // UUIDs, 1-50
+  // + repository_name?, project_path?, cwd_path?
+}) => Promise<MCPResult> // { deleted, not_found, reports_removed, duplicate_pointers_cleared }
+```
+
+Removes entries in batch; a report whose last entry is deleted by the call is removed too. Stored no-friction reports are preserved. `duplicate_pointers_cleared` counts `duplicate_of` pointers that named a deleted entry and were cleared.
+
+---
+
 ### Observation Tools
 
 #### `ledger_add_observation`
@@ -3747,6 +3830,42 @@ type KnowledgeStore = z.infer<typeof KnowledgeStoreSchema>;
 
 ---
 
+## AX Feedback Schema
+
+### `src/schema/ax-feedback.ts` — AX feedback constants, input and storage schemas
+
+Zod schemas for the agent-experience (AX) feedback log. Input schemas are strict; storage schemas are permissive (Dual-Schema Pattern), so an unknown stored category, severity or status passes through on read.
+
+```typescript
+const AX_CATEGORIES: readonly ['tooling', 'context', 'instructions', 'handoff', 'codebase', 'other'];
+const AxCategory: z.ZodEnum<...>;  type AxCategory;
+const AX_STATUSES: readonly ['open', 'resolved', 'dismissed'];
+const AxStatus: z.ZodEnum<...>;    type AxStatus;
+
+// Limits (named constants, used by the input schemas)
+const AX_MAX_ENTRIES_PER_REPORT = 3;   // entries array cap, applied by the add tool
+const AX_MAX_BATCH_IDS = 50;
+const AX_AGENT_MAX = 100;              // agent, project params (applied by the tools)
+const AX_AGENT_VERSION_MAX = 50;
+const AX_EVIDENCE_MAX = 2000;
+const AX_IMPROVEMENT_MAX = 2000;
+const AX_LOC_MAX = 300;
+const AX_RESOLUTION_MAX = 1000;
+
+// Strict input (.strict(): unknown keys are rejected; strings are trimmed, 1..max)
+const AxFeedbackEntryInputSchema;  // category, severity (CommentPriority), evidence, improvement?, loc?
+const AxStatusUpdateInputSchema;   // status (required), resolution? - no content-edit fields
+// "resolution only with a closing status" is enforced by the update tool, not the schema.
+
+// Permissive storage
+const AxFeedbackEntrySchema;   // id (uuid), category, severity, evidence (plain strings), improvement?, loc?, status (defaults 'open'), resolution?, resolved_at?
+const AxFeedbackReportSchema;  // id, agent, agent_version?, project?, recorded_at, entries[]
+const AxFeedbackFileSchema;    // version: literal 1, last_updated, reports[]
+// Inferred types: AxFeedbackEntryInput, AxStatusUpdateInput, AxFeedbackEntry, AxFeedbackReport, AxFeedbackFile
+```
+
+---
+
 ## Task Management Schema
 
 ### `src/schema/task.ts` — Task schemas, colour palette, tags and sorting
@@ -4292,6 +4411,13 @@ function inferProjectRootFromPlanPath(planPath: string): string | null;
 // the internal inferProjectRootFromPlanPath() call is skipped. Pass null to indicate
 // no root was found. Omit (or pass undefined) to let the function resolve the root.
 function deriveRepoName(projectPath: string, resolvedRoot?: string | null): string;
+
+// Derives the repository name from a workspace (repository) root rather than a plan folder.
+// Builds the synthetic path `${cwdPath}/docs/agents/plans/synthetic-slug` and delegates to
+// deriveRepoName(), so the result is identical to a real plan folder under that root.
+// Returns 'unknown' for an empty string or an unsafe name. Used by tools that only receive
+// cwd_path (repository-context.ts; consumed by the AX feedback tools).
+function deriveRepoNameFromWorkspaceRoot(cwdPath: string): string;
 
 // Resolves a project slug (or qualified {repo}/{slug} string) to an absolute storage path.
 // Qualified input (contains '/'): validates repo and slug segments individually against

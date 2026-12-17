@@ -80,6 +80,7 @@ All ledger-support personas, sourced from `personas/ledger-support/src/meta/*.ya
 | `ledger-orchestrator-runner` | Ledger Orchestrator Runner | Pre-flight checks, launch, and monitor an AI Insights orchestrator workflow run from a plan document. | `ledger-orchestrator-runner.agent.md` | `ledger-orchestrator-runner.md` |
 | `ledger-knowledge-archiver` | Ledger Knowledge Archiver | Extract and commit reusable knowledge from completed ledger project folders into the knowledge base. | `ledger-knowledge-archiver.agent.md` | `ledger-knowledge-archiver.md` |
 | `ledger-knowledge-curator` | Ledger Knowledge Curator | Audit knowledge base entries for value, accuracy, and relevance — edit, merge, or delete entries that fail quality thresholds. | `ledger-knowledge-curator.agent.md` | `ledger-knowledge-curator.md` |
+| `ledger-ax-curator` | Ledger AX Curator | Import the standalone AX sink into the ledger's AX store, retire duplicate entries, audit open entries against the repository, and close the entries a finished plan names. | `ledger-ax-curator.agent.md` | `ledger-ax-curator.md` |
 | `ledger-task-curator` | Ledger Task Curator | Steward the ledger task list: close tasks a completed plan has fully shipped, and find, update, complete, reprioritise, recolour or delete tasks on request. | `ledger-task-curator.agent.md` | `ledger-task-curator.md` |
 
 ### Ledger Archive Utilities

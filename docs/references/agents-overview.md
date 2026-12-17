@@ -3,8 +3,8 @@
 
 # AI Insights — Agent Persona Overview
 
-> **Generated:** 2026-12-11
-> **Total Personas:** 45
+> **Generated:** 2026-12-17
+> **Total Personas:** 46
 
 This document provides a complete overview of all AI agent personas available in the AI Insights project. The system uses a structured multi-agent workflow where specialized personas handle different aspects of software development, from planning through implementation, review, and release.
 
@@ -79,7 +79,7 @@ Split the provided plan into distinct work packages that can be implemented incr
 
 ---
 
-### Stage 3 — Developer (v3.21.1)
+### Stage 3 — Developer (v3.22.0)
 
 **Identity:** Staff Software Engineer
 
@@ -153,7 +153,7 @@ Ensure the project documentation stays synchronized with the codebase. Do not wr
 
 ---
 
-### Stage 9 — Synthesis (v3.16.1)
+### Stage 9 — Synthesis (v3.17.0)
 
 **Identity:** Head of Operations (OPS)
 
@@ -180,7 +180,7 @@ Generate, update, and maintain AGENTS.md files — the operating manual for AI a
 
 ---
 
-### Changelog Curator (v1.7.3)
+### Changelog Curator (v1.8.0)
 
 **Identity:** Release Communications Editor
 
@@ -191,7 +191,7 @@ Produce clean, scannable changelogs from Git history, rewrite verbose agent-gene
 
 ---
 
-### Communications Curator (v1.1.2)
+### Communications Curator (v1.2.0)
 
 **Identity:** Head of Product Communications
 
@@ -223,7 +223,7 @@ Design, generate, and maintain CTX Generator context documentation configuration
 
 ---
 
-### Dependency Curator (v1.3.2)
+### Dependency Curator (v1.4.0)
 
 **Identity:** Dependency & Supply Chain Engineer
 
@@ -234,7 +234,7 @@ Survey third-party dependencies for security advisories, upstream abandonment an
 
 ---
 
-### Developer — Standalone (v1.22.1)
+### Developer — Standalone (v1.23.0)
 
 **Identity:** Staff Software Engineer
 
@@ -246,7 +246,7 @@ Implement scoped plan documents without ledger workflow, including code insights
 
 ---
 
-### Documentation — Standalone (v1.7.3)
+### Documentation — Standalone (v1.8.0)
 
 **Identity:** Technical Writing Manager
 
@@ -346,7 +346,7 @@ Produce clear, actionable, technically sound plans from feature requests or task
 
 ---
 
-### README Curator (v1.10.3)
+### README Curator (v1.11.0)
 
 **Identity:** Developer Experience (DX) Storyteller
 
@@ -378,7 +378,7 @@ Research solutions to complex problems through known patterns or creative thinki
 
 ---
 
-### Unit Test Auditor (v1.2.3)
+### Unit Test Auditor (v1.3.0)
 
 **Identity:** Lead QA Auditor & Test Architect
 
@@ -399,7 +399,7 @@ Generate human-editable user scenarios from a plan and verify deterministic scen
 
 ---
 
-### Web GUI Specialist (v1.11.1)
+### Web GUI Specialist (v1.12.0)
 
 **Identity:** Senior Web Interface Engineer and UX Systems Designer
 
@@ -434,6 +434,17 @@ Onboard and maintain development repositories for the AI Insights persona ecosys
 ---
 
 ## Ledger-Support Personas
+
+### Ledger AX Curator (v1.0.0)
+
+**Identity:** AX Feedback Custodian
+
+Import the standalone AX sink into the ledger's AX store, retire duplicate entries, audit open entries against the repository, and close the entries a finished plan names.
+
+- **Modes:** Import, Maintenance, Reconciliation
+- **Use When:** Standalone agents left AX feedback in the sink file and it should be imported and deduplicated, open AX entries should be audited against the repository, or a finished plan has closed AX entries that should be resolved or dismissed
+
+---
 
 ### Ledger Bootstrapper (v1.6.0)
 
@@ -571,5 +582,5 @@ Decompose a plan document into atomic, actionable Work Package definitions, and 
 |-------|-------|-------------|
 | Ledger Pipeline | 9 | Core sequential development workflow (Plan → Implement → Test → Review → Release → Document → Synthesize) |
 | Standalone | 24 | On-demand utility agents for planning, documentation, code review, release management, and more |
-| Ledger-Support | 12 | Workflow infrastructure agents for bootstrapping, sequencing, diagnosing, and archiving ledger projects |
-| **Total** | **45** | |
+| Ledger-Support | 13 | Workflow infrastructure agents for bootstrapping, sequencing, diagnosing, and archiving ledger projects |
+| **Total** | **46** | |

@@ -397,6 +397,7 @@ Several support personas manage the workflow infrastructure rather than contribu
 | **Ledger Knowledge Archiver** | Extracts and commits insights from completed projects into the knowledge store |
 | **Ledger Task Curator** | Closes tasks a completed plan has shipped (dispatched by Synthesis, re-run by the Claude Coordinator when Synthesis did not run it, and dispatched by the Standalone Developer after archival), and finds, updates, completes, reprioritises, recolours or deletes tasks on request |
 | **Ledger Knowledge Curator** | Audits knowledge store entries for quality and removes outdated insights |
+| **Ledger AX Curator** | Imports the standalone AX sink into the AX store, retires duplicate entries, audits open entries against the repository and closes the entries a finished plan names (user-invoked; the only holder of the AX update, delete and import tools) |
 | **Ledger Synthesis Maintainer** | Archives a completed standalone plan folder into the ledger, and refreshes the ledger record of any completed project whose synthesis.md was edited |
 | **Ledger Orchestrator Runner** | Pre-flight checks, launch, and monitoring for Orchestrator runs |
 | **Ledger Orchestrator Archaeologist** | Post-run analysis of Orchestrator logs for issues and performance anomalies |

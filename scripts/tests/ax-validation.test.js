@@ -1,0 +1,143 @@
+/**
+ * scripts/tests/ax-validation.test.js
+ *
+ * Fixture tests for the AX Feedback source and rendered build checks.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { validateAxFields, validateAxFieldsInDirs, checkRenderedAxBranches, SINK_MARKER } from '../lib/ax-validation.js';
+
+const INC = 'Body\n\n{{> ax-feedback}}\n';
+const LEDGER_YAML = 'role: Developer\nax_agent: Developer\nax_ledger: true\nmcp_tools:\n  - tool: ledger_add_ax_feedback\n    purpose: "x"\n';
+const STANDALONE_YAML = 'slug: dev\nax_agent: Developer\ninsight_agent: Developer\n';
+
+const run = (y, c) => validateAxFields(y, c, 'p.yaml');
+
+describe('validateAxFields', () => {
+  it('passes a ledger persona', () => expect(run(LEDGER_YAML, INC)).toEqual([]));
+  it('passes a standalone persona', () => expect(run(STANDALONE_YAML, INC)).toEqual([]));
+  it('passes a persona without AX', () => expect(run('slug: x\n', 'Body')).toEqual([]));
+
+  it('errors on include without ax_agent', () =>
+    expect(run('slug: x\n', INC).join()).toMatch(/declares no ax_agent/));
+  it('errors on ax_agent without include', () =>
+    expect(run(STANDALONE_YAML, 'Body').join()).toMatch(/does not include/));
+  it('errors when ax_agent differs from role', () =>
+    expect(run(LEDGER_YAML.replace('ax_agent: Developer', 'ax_agent: Other'), INC).join()).toMatch(/differs from role/));
+  it('errors when a role includer lacks ax_ledger', () =>
+    expect(run('role: Developer\nax_agent: Developer\n', INC).join()).toMatch(/lacks ax_ledger: true/));
+  it('errors on ax_ledger without role', () =>
+    expect(run('ax_agent: A\nax_ledger: true\nmcp_tools:\n  - tool: ledger_add_ax_feedback\n', INC).join()).toMatch(/has no role/));
+  it('errors on ax_ledger without the mcp tool', () =>
+    expect(run('role: Developer\nax_agent: Developer\nax_ledger: true\n', INC).join()).toMatch(/no ledger_add_ax_feedback entry/));
+  it('errors when ax_agent differs from insight_agent', () =>
+    expect(run('ax_agent: A\ninsight_agent: B\n', INC).join()).toMatch(/differs from insight_agent/));
+
+  it('ignores a comment-wrapped include', () => {
+    expect(run('slug: x\n', '{{!-- {{> ax-feedback}} --}}')).toEqual([]);
+    expect(run(STANDALONE_YAML, '{{!-- {{> ax-feedback}} --}}').join()).toMatch(/does not include/);
+  });
+});
+
+describe('validateAxFieldsInDirs', () => {
+  let tmp;
+  const mk = (suite, name, yaml, md) => {
+    const meta = path.join(tmp, suite, 'meta');
+    const content = path.join(tmp, suite, 'content');
+    fs.mkdirSync(meta, { recursive: true });
+    fs.mkdirSync(content, { recursive: true });
+    fs.writeFileSync(path.join(meta, name + '.yaml'), yaml);
+    fs.writeFileSync(path.join(content, name + '.md'), md);
+  };
+  beforeAll(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ax-val-'));
+    mk('ledger', 'dev', LEDGER_YAML, INC);
+    mk('standalone', 'bad', 'slug: x\n', INC);
+    mk('ledger-support', 'bad2', 'slug: y\n', INC);
+    mk('ledger-support', '_shared', 'slug: z\n', INC);
+  });
+  afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  it('covers every suite and skips _-prefixed YAML and missing dirs', () => {
+    const list = ['ledger', 'standalone', 'ledger-support', 'missing'].map(s => ({
+      metaDir: path.join(tmp, s, 'meta'), contentDir: path.join(tmp, s, 'content'),
+    }));
+    const errors = validateAxFieldsInDirs(list);
+    expect(errors).toHaveLength(2);
+    expect(errors.join()).toContain('bad.yaml');
+    expect(errors.join()).toContain('bad2.yaml');
+    expect(errors.join()).not.toContain('_shared');
+  });
+});
+
+describe('checkRenderedAxBranches', () => {
+  let tmp, ledgerYaml, plainYaml;
+  const LEDGER_TEXT = '## AX Feedback\nCall `ledger_add_ax_feedback` now.';
+  const SINK_TEXT = '## AX Feedback\nthe durable copy is a transient, gitignored sink file.';
+  const res = (yamlPath, content) => ({ suite: 's', target: 't', personaYamlPath: yamlPath, content });
+
+  beforeAll(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ax-rend-'));
+    ledgerYaml = path.join(tmp, 'l.yaml');
+    plainYaml = path.join(tmp, 'p.yaml');
+    fs.writeFileSync(ledgerYaml, LEDGER_YAML);
+    fs.writeFileSync(plainYaml, STANDALONE_YAML);
+  });
+  afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  it('accepts the correct pair', () =>
+    expect(checkRenderedAxBranches([res(ledgerYaml, LEDGER_TEXT), res(plainYaml, SINK_TEXT)])).toEqual([]));
+  it('ignores output without an AX section', () =>
+    expect(checkRenderedAxBranches([res(plainYaml, 'nothing')])).toEqual([]));
+  it('flags a ledger persona with the sink branch', () =>
+    expect(checkRenderedAxBranches([res(ledgerYaml, SINK_TEXT)]).join()).toMatch(/renders no ledger_add_ax_feedback/));
+  it('flags a standalone persona with the ledger branch', () =>
+    expect(checkRenderedAxBranches([res(plainYaml, LEDGER_TEXT)]).join()).toMatch(/non-ledger persona renders ledger_add_ax_feedback/));
+  it('flags unresolved variables', () => {
+    expect(checkRenderedAxBranches([res(plainYaml, SINK_TEXT + ' {{ax_agent}}')]).join()).toContain('{{ax_agent}}');
+    expect(checkRenderedAxBranches([res(plainYaml, SINK_TEXT + ' {{version}}')]).join()).toContain('{{version}}');
+  });
+  const LIFECYCLE = ['ledger_update_ax_feedback', 'ledger_delete_ax_feedback', 'ledger_import_ax_feedback'];
+
+  it.each(LIFECYCLE)('flags %s rendered by a non-owner, naming tool and persona', (tool) => {
+    const errors = checkRenderedAxBranches([res(plainYaml, tool), res(ledgerYaml, LEDGER_TEXT + ' ' + tool)]).join('\n');
+    expect(errors).toContain(tool);
+    expect(errors).toContain('s/p [t]');
+    expect(errors).toContain('s/l [t]');
+    expect(errors).toContain('ledger-ax-curator');
+  });
+
+  describe('with the owner persona', () => {
+    let ownerYaml;
+    beforeAll(() => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ax-owner-'));
+      ownerYaml = path.join(dir, 'ledger-ax-curator.yaml');
+      fs.writeFileSync(ownerYaml, LEDGER_YAML);
+    });
+
+    it('passes when the owner renders all three tools', () =>
+      expect(checkRenderedAxBranches([res(ownerYaml, LEDGER_TEXT + ' ' + LIFECYCLE.join(' '))])).toEqual([]));
+
+    it.each(LIFECYCLE)('flags the owner missing %s', (tool) => {
+      const text = LEDGER_TEXT + ' ' + LIFECYCLE.filter(t => t !== tool).join(' ');
+      const errors = checkRenderedAxBranches([res(ownerYaml, text)]);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain(`does not render ${tool}`);
+    });
+
+    it('still flags non-owners alongside the owner', () => {
+      const errors = checkRenderedAxBranches([
+        res(ownerYaml, LEDGER_TEXT + ' ' + LIFECYCLE.join(' ')),
+        res(plainYaml, 'ledger_import_ax_feedback'),
+      ]);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain('s/p [t]');
+    });
+  });
+
+  it('exports the sink marker the standalone branch is detected by', () =>
+    expect(SINK_TEXT).toContain(SINK_MARKER));
+});

@@ -1,5 +1,19 @@
 # Project Ledger MCP Server - Changelog
 
+## v2.15.0 - **WIP; UNRELEASED**
+
+**Agents' AX feedback is now persisted instead of living only in chat.** Five new tools record,
+list, update, delete and import the `## AX Feedback` reports, kept per repository.
+
+- Tools: Added `ledger_add_ax_feedback` to record one AX feedback report per session.
+- Tools: Added `ledger_list_ax_feedback` with aggregates by category, severity, status and agent.
+- Tools: Added `ledger_update_ax_feedback` and `ledger_delete_ax_feedback` for batch lifecycle changes.
+- Storage: AX feedback lives in a repository-level `.ax-feedback/` store, separate from projects.
+- Tools: Added `ledger_import_ax_feedback`, which idempotently imports the standalone AX sink file into the store and is safe to re-run after an interruption.
+- Tools: `ledger_update_ax_feedback` accepts `duplicate_of` to retire entries as duplicates of a surviving entry.
+- Tools: `ledger_delete_ax_feedback` now also reports `duplicate_pointers_cleared`.
+- Tools: Help documentation added for all five tools.
+
 ## v2.14.0 - Pipeline Stage Correction, Derived Tool Registry and Completed Help (Breaking-XS)
 
 **A work package's stage list can now be corrected in place by the Project Manager.** Every

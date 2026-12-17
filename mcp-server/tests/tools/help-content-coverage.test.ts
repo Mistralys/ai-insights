@@ -68,6 +68,22 @@ describe('help-content-coverage — real registry cross-check', () => {
     expect(missing, `Missing overview table rows for: ${missing.join(', ')}`).toEqual([]);
   });
 
+  it('every ledger_*_ax_feedback tool has a help entry and an overview row', () => {
+    const axKeys = ['add', 'list', 'update', 'delete', 'import'].map((n) => `ledger_${n}_ax_feedback`);
+    for (const key of axKeys) {
+      expect(registeredNames).toContain(key);
+      expect(TOOL_HELP[key], key).toBeDefined();
+      expect(overviewText, key).toContain(`| ${key} |`);
+    }
+  });
+
+  it('AX update and delete help document the duplicate pointer fields', () => {
+    expect(TOOL_HELP['ledger_update_ax_feedback']).toContain('duplicate_of');
+    expect(TOOL_HELP['ledger_update_ax_feedback']).toContain('duplicate_pointers_repointed');
+    expect(TOOL_HELP['ledger_update_ax_feedback']).toContain('Entry content is not editable');
+    expect(TOOL_HELP['ledger_delete_ax_feedback']).toContain('duplicate_pointers_cleared');
+  });
+
   it('no TOOL_HELP key names a tool absent from the registry', () => {
     const orphaned = findOrphanedHelpKeys(registeredNames, TOOL_HELP);
     expect(orphaned, `TOOL_HELP keys with no matching registered tool: ${orphaned.join(', ')}`).toEqual([]);

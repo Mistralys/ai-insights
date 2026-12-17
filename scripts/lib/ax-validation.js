@@ -1,0 +1,173 @@
+/**
+ * scripts/lib/ax-validation.js
+ *
+ * Validates the AX Feedback wiring of persona sources and rendered output.
+ *
+ * Source rules (per persona YAML + content pair): the `{{> ax-feedback}}`
+ * include and the `ax_agent` field come together; an includer with a `role`
+ * records through the ledger (`ax_agent` equals `role`, `ax_ledger: true`,
+ * and a `ledger_add_ax_feedback` `mcp_tools` entry); `ax_ledger` needs a
+ * `role`; `ax_agent` matches `insight_agent` where both exist.
+ *
+ * Rendered rules: the ledger branch of the shared partial appears in an
+ * `ax_ledger` persona only, the standalone sink branch everywhere else, no
+ * placeholder survives, and the update/delete/import lifecycle tools render in
+ * the `ledger-ax-curator` persona only (which must render all three).
+ *
+ * Used by build-personas.js.
+ */
+
+import fs from 'fs';
+import path from 'path';
+import { parseYamlScalars } from './yaml-utils.js';
+
+const INCLUDE_RE      = /\{\{>\s*ax-feedback\s*\}\}/;
+const ADD_TOOL        = 'ledger_add_ax_feedback';
+/**
+ * Ownership map: persona slug (YAML basename) -> AX lifecycle tools only that
+ * persona may render, and which it must render in full. Tool names are matched
+ * as text, so every other persona refers to the Ledger AX Curator instead.
+ */
+const TOOL_OWNERS = {
+  'ledger-ax-curator': [
+    'ledger_update_ax_feedback',
+    'ledger_delete_ax_feedback',
+    'ledger_import_ax_feedback',
+  ],
+};
+const AX_HEADING      = '## AX Feedback';
+/** Text that only the standalone branch of the shared partial renders. */
+export const SINK_MARKER = 'transient, gitignored sink file';
+
+/** Fallback comment stripper, used when the library's own is unavailable. */
+function defaultStripComments(text) {
+  return text.replace(/\{\{!--[\s\S]*?--\}\}/g, '').replace(/\{\{![\s\S]*?\}\}/g, '');
+}
+
+/**
+ * Validate one persona's source files for AX Feedback consistency.
+ * @param {string} yamlText - raw persona YAML
+ * @param {string} contentText - raw persona content template
+ * @param {string} filename - filename for error messages
+ * @param {{stripComments?: (text: string) => string}} [options]
+ * @returns {string[]} error strings (empty = valid)
+ */
+export function validateAxFields(yamlText, contentText, filename, options = {}) {
+  const strip = options.stripComments ?? defaultStripComments;
+  const fields = parseYamlScalars(yamlText, ['role', 'ax_agent', 'ax_ledger', 'insight_agent']);
+  const errors = [];
+
+  const includes  = INCLUDE_RE.test(strip(contentText ?? ''));
+  const hasAgent  = 'ax_agent' in fields;
+  const isLedger  = fields.ax_ledger === 'true';
+  const hasTool   = new RegExp(`^\\s*-\\s*tool:\\s*${ADD_TOOL}\\s*(#.*)?$`, 'm').test(yamlText);
+
+  if (includes && !hasAgent) {
+    errors.push(`${filename}: includes {{> ax-feedback}} but declares no ax_agent.`);
+  }
+  if (hasAgent && !includes) {
+    errors.push(`${filename}: declares ax_agent but does not include {{> ax-feedback}}.`);
+  }
+
+  if (includes && fields.role) {
+    if (hasAgent && fields.ax_agent !== fields.role) {
+      errors.push(
+        `${filename}: ax_agent "${fields.ax_agent}" differs from role "${fields.role}". ` +
+        'They must be identical for ledger personas.',
+      );
+    }
+    if (!isLedger) {
+      errors.push(`${filename}: has a role and includes {{> ax-feedback}} but lacks ax_ledger: true.`);
+    }
+  }
+
+  if (isLedger && !fields.role) {
+    errors.push(`${filename}: declares ax_ledger: true but has no role.`);
+  }
+  if (isLedger && !hasTool) {
+    errors.push(`${filename}: declares ax_ledger: true but mcp_tools has no ${ADD_TOOL} entry.`);
+  }
+
+  if (hasAgent && 'insight_agent' in fields && fields.ax_agent !== fields.insight_agent) {
+    errors.push(
+      `${filename}: ax_agent "${fields.ax_agent}" differs from insight_agent "${fields.insight_agent}".`,
+    );
+  }
+
+  return errors;
+}
+
+/**
+ * Validate AX fields across persona suites.
+ * @param {Array<{metaDir: string, contentDir: string}>} suites
+ * @param {{stripComments?: (text: string) => string}} [options]
+ * @returns {string[]} error strings (empty = all valid)
+ */
+export function validateAxFieldsInDirs(suites, options = {}) {
+  const errors = [];
+
+  for (const { metaDir, contentDir } of suites) {
+    if (!fs.existsSync(metaDir)) continue;
+    const yamlFiles = fs.readdirSync(metaDir).filter(
+      f => f.endsWith('.yaml') && !f.startsWith('_'),
+    );
+
+    for (const yamlFile of yamlFiles) {
+      const yamlText    = fs.readFileSync(path.join(metaDir, yamlFile), 'utf8');
+      const contentPath = path.join(contentDir, yamlFile.replace(/\.yaml$/, '.md'));
+      const contentText = fs.existsSync(contentPath) ? fs.readFileSync(contentPath, 'utf8') : '';
+      errors.push(...validateAxFields(yamlText, contentText, yamlFile, options));
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Validate the AX branches of rendered persona output.
+ * @param {Array<{suite: string, target: string, personaYamlPath: string, content: string}>} results
+ *   The `results` array returned by the persona-builder library's `build()`.
+ * @returns {string[]} error strings (empty = all valid)
+ */
+export function checkRenderedAxBranches(results) {
+  const errors = [];
+  const ledgerByYaml = new Map();
+
+  for (const r of results) {
+    if (!ledgerByYaml.has(r.personaYamlPath)) {
+      const yaml = fs.readFileSync(r.personaYamlPath, 'utf8');
+      ledgerByYaml.set(r.personaYamlPath, parseYamlScalars(yaml, ['ax_ledger']).ax_ledger === 'true');
+    }
+    const isLedger = ledgerByYaml.get(r.personaYamlPath);
+    const where = `${r.suite}/${path.basename(r.personaYamlPath, '.yaml')} [${r.target}]`;
+    const text = r.content ?? '';
+
+    const slug = path.basename(r.personaYamlPath, '.yaml');
+    for (const [owner, tools] of Object.entries(TOOL_OWNERS)) {
+      for (const tool of tools) {
+        const renders = text.includes(tool);
+        if (slug !== owner && renders) {
+          errors.push(`${where}: renders ${tool}, which only ${owner} may hold.`);
+        }
+        if (slug === owner && !renders) {
+          errors.push(`${where}: ${owner} does not render ${tool}.`);
+        }
+      }
+    }
+
+    if (!text.includes(AX_HEADING)) continue;
+
+    const hasAdd  = text.includes(ADD_TOOL);
+    const hasSink = text.includes(SINK_MARKER);
+    if (isLedger && !hasAdd)  errors.push(`${where}: ax_ledger persona renders no ${ADD_TOOL}.`);
+    if (!isLedger && hasAdd)  errors.push(`${where}: non-ledger persona renders ${ADD_TOOL}.`);
+    if (isLedger && hasSink)  errors.push(`${where}: ax_ledger persona renders the standalone sink text.`);
+    if (!isLedger && !hasSink) errors.push(`${where}: non-ledger persona renders no standalone sink text.`);
+
+    for (const v of ['{{ax_agent}}', '{{version}}']) {
+      if (text.includes(v)) errors.push(`${where}: unresolved variable ${v} in AX Feedback output.`);
+    }
+  }
+
+  return errors;
+}

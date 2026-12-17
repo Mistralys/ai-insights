@@ -1,0 +1,37 @@
+slug: ledger-ax-curator
+name: "Ledger AX Curator"
+description: "Import the standalone AX sink into the ledger's AX store, retire duplicate entries, audit open entries against the repository, and close the entries a finished plan names."
+vs_file_name: ledger-ax-curator.agent.md
+id: ledger-support-ax-curator
+cc_file_name: ledger-ax-curator.md
+changelog: |
+  1.0.0 (2026-12-17): Initial release. Tool grants: `central_pm/*` (`mcp__central_pm` under Claude Code), which includes the AX lifecycle tools `ledger_import_ax_feedback`, `ledger_update_ax_feedback` and `ledger_delete_ax_feedback` that only this persona may hold; read access to the repository (`Read`, `Grep`, `Glob`) for staleness verification; no `Edit`, `Write` or `Bash`
+
+tools:
+  - vscode
+  - read
+  - search
+  - central_pm/*
+
+# cc_tools: explicit list required — the builder resolves cc_tools from
+# cc_tools → tools (never default_cc_tools), so the VS Code tools list
+# would be used otherwise, which carries `central_pm/*` (VS Code-only
+# syntax that Claude Code's `--agent` tool matcher never resolves).
+# No Edit, Write or Bash: the persona changes AX entries through MCP tools only.
+cc_tools:
+  - Read
+  - Grep
+  - Glob
+  - mcp__central_pm
+
+# overview metadata
+identity: "AX Feedback Custodian"
+use_when: "Standalone agents left AX feedback in the sink file and it should be imported and deduplicated, open AX entries should be audited against the repository, or a finished plan has closed AX entries that should be resolved or dismissed"
+modes: |
+  Import
+  Maintenance
+  Reconciliation
+
+# governance
+audit_guide_version: "3.11"
+audit_date: "2026-12-17"
