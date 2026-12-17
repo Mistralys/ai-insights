@@ -5,6 +5,7 @@ vs_file_name: ledger-ax-curator.agent.md
 id: ledger-support-ax-curator
 cc_file_name: ledger-ax-curator.md
 changelog: |
+  1.1.0 (2026-12-17): Reconciliation accepts columns after `Change` (the Planner's trailing `Entry` quote) and names the Planner's AX Remediation plans as a source; locates entries with the `entry_ids` filter and `status: 'all'`; passes `resolved_by`. Survivor rule gains `duplicate_count` as the final tie-break. Maintenance applies focus through list filters and reads the `entries` view
   1.0.0 (2026-12-17): Initial release. Tool grants: `central_pm/*` (`mcp__central_pm` under Claude Code), which includes the AX lifecycle tools `ledger_import_ax_feedback`, `ledger_update_ax_feedback` and `ledger_delete_ax_feedback` that only this persona may hold; read access to the repository (`Read`, `Grep`, `Glob`) for staleness verification; no `Edit`, `Write` or `Bash`
 
 tools:

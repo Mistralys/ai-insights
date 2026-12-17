@@ -52,8 +52,8 @@ export const TOOL_HELP: Record<string, string> = {
 | ledger_add_observation | cwd_path or project_path, work_package_id, pipeline_type, type, priority, note, loc (optional) | Add observation to pipeline |
 | ledger_add_project_comment | cwd_path or project_path, type, priority, agent, note | Add project-level comment |
 | ledger_add_ax_feedback | repository_name or project_path or cwd_path, agent, entries | Record a session's AX (agent experience) feedback report; entries: [] means no friction |
-| ledger_list_ax_feedback | repository_name or project_path or cwd_path | List AX feedback reports with aggregates (optional: scope, status) |
-| ledger_update_ax_feedback | repository_name or project_path or cwd_path, entry_ids, status | Set the status of AX feedback entries (optional: resolution, duplicate_of to retire duplicates) |
+| ledger_list_ax_feedback | repository_name or project_path or cwd_path | List AX feedback with aggregates, recurrence and a read-only sink status (optional: scope, status, view, category, severity, agent, entry_ids, resolved_by, limit, offset) |
+| ledger_update_ax_feedback | repository_name or project_path or cwd_path, entry_ids, status | Set the status of AX feedback entries (optional: resolution, resolved_by, duplicate_of to retire duplicates) |
 | ledger_delete_ax_feedback | repository_name or project_path or cwd_path, entry_ids | Delete AX feedback entries by id (clears duplicate pointers to them) |
 | ledger_import_ax_feedback | cwd_path | Idempotently import the standalone AX sink (docs/agents/ax-feedback.jsonl) into the AX store (optional: repository_name) |
 | ledger_get_next_action | cwd_path or project_path, agent_role | Get next recommended action (optional: max_results for batch mode) |
@@ -903,7 +903,7 @@ No friction:
   ledger_list_ax_feedback: `
 # ledger_list_ax_feedback
 
-List AX feedback reports with aggregates. AX feedback is repository-local: it has no global scope. The "scope" parameter only narrows within the resolved repository.
+List AX feedback reports (or a flat list of entries) with aggregates. AX feedback is repository-local: it has no global scope. The "scope" parameter only narrows within the resolved repository.
 
 ## Required Parameters
 ${AX_REPO_PARAMS}
@@ -911,9 +911,14 @@ ${AX_REPO_PARAMS}
 ## Optional Parameters
 - **scope** (string): "repository" (default) lists the whole repository; "project" lists only reports stamped with the resolved project and requires a resolvable project (project_path, or a cwd_path inside a ledger project)
 - **status** (string): Entry status filter — "open", "resolved", "dismissed" or "all" (default)
+- **view** (string): "reports" (default) returns nested reports; "entries" returns a flat \`entries\` array, each entry carrying report_id, agent, agent_version, project and recorded_at
+- **category**, **severity**, **agent**, **entry_ids**, **resolved_by** (arrays): entry/report filters. Any-of within one filter, all filters must match; reports left with no entries are dropped
+- **limit** (number), **offset** (number): page reports (reports view) or entries (entries view). Aggregates are computed before paging
 
 ## Response
-\`{ repository, scope, status_filter, total_reports, reports_without_friction, total_entries, by_category, by_severity, by_status, by_agent, reports }\`
+\`{ repository, scope, status_filter, view, total_reports, reports_without_friction, total_entries, by_category, by_severity, by_status, by_agent, returned, next_offset, sink, sink_error?, reports | entries }\`
+
+Every entry carries \`duplicate_count\`, \`duplicate_ids\` and \`distinct_agents\` (>= 1), counted over the whole store before any filter: status "open" still counts dismissed duplicates, scope "project" still counts duplicates from other projects. \`next_offset\` is null on the last page. \`sink\` is null without cwd_path; with an absolute cwd_path it is a read-only \`{ root, pending, set_aside }\` probe of the AX sink directly under that directory (pass the repository root; a subdirectory is echoed in \`root\`). An unusable cwd_path sets \`sink_error\` and the call still succeeds.
 
 Category values: tooling, context, instructions, handoff, codebase, other. Severity values: low, medium, high. Status values: open, resolved, dismissed.
 
@@ -923,6 +928,18 @@ Category values: tooling, context, instructions, handoff, codebase, other. Sever
   "cwd_path": "/path/to/repo",
   "scope": "repository",
   "status": "open"
+}
+\`\`\`
+
+Flat open entries of one category, second page:
+\`\`\`json
+{
+  "cwd_path": "/path/to/repo",
+  "status": "open",
+  "view": "entries",
+  "category": ["tooling"],
+  "limit": 20,
+  "offset": 20
 }
 \`\`\`
 `,
@@ -939,6 +956,7 @@ ${AX_REPO_PARAMS}
 
 ## Optional Parameters
 - **resolution** (string): Note on the plan or change that closed the entry, 1-1000 chars. Only with status "resolved" or "dismissed"
+- **resolved_by** (string): Plan name (slug, no path; max 200 chars) of the plan that closed the entry. Only with status "resolved" or "dismissed"; removed on reopen and when a re-close omits it. Filterable via ledger_list_ax_feedback
 - **duplicate_of** (string): Id of the surviving entry the given entries duplicate. Only with status "dismissed". The survivor must exist and must not itself be a duplicate (one hop only); entries already pointing at a retired entry are re-pointed to the survivor
 
 ## Response
@@ -950,7 +968,8 @@ ${AX_REPO_PARAMS}
   "cwd_path": "/path/to/repo",
   "entry_ids": ["6f1c2a4e-0b7d-4c1e-9a52-3d8e5f7a1b90"],
   "status": "resolved",
-  "resolution": "Fixed in plan 2026-12-16-ax-feedback-ms01-persistence"
+  "resolution": "Fixed in plan 2026-12-16-ax-feedback-ms01-persistence",
+  "resolved_by": "2026-12-16-ax-feedback-ms01-persistence"
 }
 \`\`\`
 `,

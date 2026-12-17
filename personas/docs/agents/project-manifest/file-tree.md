@@ -111,6 +111,7 @@ personas/
     └── partials/                      # Base partial layer — shared across all suites
         ├── agent-roster.md
         ├── ax-feedback.md
+        ├── ax-ownership.md
         ├── developer-dual-role.md
         ├── developer-philosophy.md
         ├── documentation-ownership.md

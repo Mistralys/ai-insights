@@ -601,11 +601,28 @@ One call per session report. Assigns UUIDs to the report and each entry; stamps 
 (args: {
   scope?: 'repository' | 'project'; // default 'repository'; 'project' requires a resolvable project
   status?: 'open' | 'resolved' | 'dismissed' | 'all'; // default 'all'
+  view?: 'reports' | 'entries'; // default 'reports'
+  category?: AxCategory[];      // filters: OR within one, AND across filters
+  severity?: ('low' | 'medium' | 'high')[];
+  agent?: string[];             // report agent, exact match
+  entry_ids?: string[];         // UUIDs, 1-50
+  resolved_by?: string[];       // stored entry field, exact match
+  limit?: number;               // page size (reports, or entries in the entries view); default all
+  offset?: number;              // default 0
   // + repository_name?, project_path?, cwd_path?
 }) => Promise<MCPResult>
 ```
 
-Returns reports in recording order with `total_reports`, `reports_without_friction`, `total_entries`, `by_category` (six known keys always present, unknown stored values appended), `by_severity`, `by_status` and `by_agent`. No-friction reports appear only under `status: 'all'`.
+Returns, in recording order, `repository`, `scope`, `status_filter`, `view`, `total_reports`, `reports_without_friction`, `total_entries`, `by_category` (six known keys always present, unknown stored values appended), `by_severity`, `by_status`, `by_agent`, `returned`, `next_offset`, `sink` and either `reports` (default view) or a flat `entries` array (`view: 'entries'`). No-friction reports appear only when no entry-level filter (`status` other than `all`, `category`, `severity`, `entry_ids`, `resolved_by`) is active; with one, reports left with no entries are dropped. Aggregates describe the filtered set and are identical with and without paging; paging is applied afterwards. `returned` is the page size; `next_offset` is `null` on the last page.
+
+Recurrence: every entry (both views) is a copy carrying `duplicate_count`, `duplicate_ids` and `distinct_agents` (at least 1; an entry without dependants reports 0, `[]`, 1). These are derived by `groupDuplicates` over the whole unfiltered store before scope or filters apply, so `status: 'open'` still counts dismissed duplicates and `scope: 'project'` still counts duplicates recorded in other projects. Nothing derived is written to the store.
+
+`sink` is `null` without `cwd_path`; with an absolute `cwd_path` it is the `probeAxSink` result `{ root, pending, set_aside }`, probed directly under the given directory (a subdirectory is echoed in `root`, so a caller can notice it is not the repository root). An unusable (for example relative) `cwd_path` yields `sink: null` plus `sink_error`; the call still succeeds.
+
+```typescript
+interface AxListedEntry extends AxFeedbackEntry { duplicate_count: number; duplicate_ids: string[]; distinct_agents: number }
+interface AxFlatEntry extends AxListedEntry { report_id: string; agent: string; agent_version?: string; project?: string; recorded_at: string }
+```
 
 #### `ledger_update_ax_feedback`
 
@@ -614,12 +631,13 @@ Returns reports in recording order with `total_reports`, `reports_without_fricti
   entry_ids: string[];  // UUIDs, 1-50
   status: 'open' | 'resolved' | 'dismissed'; // required
   resolution?: string;  // only with resolved or dismissed
+  resolved_by?: string; // plan name slug (no path, max 200); only with resolved or dismissed
   duplicate_of?: string; // survivor entry UUID; rejected unless status is 'dismissed'
   // + repository_name?, project_path?, cwd_path?
 }) => Promise<MCPResult> // { updated, not_found, duplicate_pointers_repointed }
 ```
 
-Batch status change. Stamps `resolved_at` on resolve/dismiss, clears `resolved_at` and `resolution` on reopen; entry content is never edited. Unknown ids are reported in `not_found`. With `duplicate_of`, the batch is retired as duplicates of one survivor; a bad survivor yields a clear error and nothing is written. `duplicate_pointers_repointed` counts existing duplicate pointers moved to the new survivor.
+Batch status change. Stamps `resolved_at` on resolve/dismiss, stores `resolved_by` (the closing plan's name) alongside `resolution` and removes it on reopen or when a re-close omits it, clears `resolved_at` and `resolution` on reopen; entry content is never edited. Unknown ids are reported in `not_found`. With `duplicate_of`, the batch is retired as duplicates of one survivor; a bad survivor yields a clear error and nothing is written. `duplicate_pointers_repointed` counts existing duplicate pointers moved to the new survivor.
 
 #### `ledger_import_ax_feedback`
 
@@ -639,6 +657,8 @@ Imports the transient sink written by standalone agents. There is no path parame
 #### AX schema and sink parser additions (`src/schema/ax-feedback.ts`, `src/utils/ax-sink-parser.ts`)
 
 - `AxFeedbackEntrySchema` (storage) carries an optional permissive `duplicate_of: string`. `AxStatusUpdateInputSchema` accepts an optional UUID `duplicate_of`, documented as valid only with status `dismissed`.
+- `groupDuplicates(reports): Map<string, AxDuplicateGroup>` (`src/storage/ax-feedback-store.ts`; `AxDuplicateGroup = { duplicate_ids: string[]; distinct_agents: number }`) — pure recurrence helper: maps each survivor id named by a `duplicate_of` to the ids pointing at it and the distinct agents across the survivor and those entries. Relies on the one-hop invariant (only `dismissed` entries carry pointers); ids nobody points at have no entry.
+- `probeAxSink(repoRoot): Promise<AxSinkStatus>` (`src/storage/ax-sink-file.ts`; `AxSinkStatus = { root; pending; set_aside }`) — read-only: `lstat`s the same two sink constants as `claimAxSink` under `repoRoot` (absolute directory required, else throws) and echoes `root`. Never reads, renames or claims. It is a presence probe: `pending`/`set_aside` are true for any existing path, including a directory or symlink, which `claimAxSink` would later refuse.
 - `AX_SINK_MAX_BYTES` (1 MiB) is the cap for the standalone AX sink file. The parser does not enforce it; the file-reading importer must, and must guard the sink path against symlinks.
 - `parseAxSinkText(text): { items: AxImportItem[]; skipped: AxSkippedLine[] }` — pure and lenient. Blank lines are ignored; invalid lines are skipped with line number, reason and text truncated to `AX_SKIP_TEXT_MAX` (300). Unknown keys are ignored, an unknown category imports as `other` (`normalized: true`), `category: none` yields a no-friction item.
 - `groupImportItems(items): AxReportDraft[]` — friction items grouped by (agent, agent version, date) in first-appearance order, chunked by `AX_MAX_ENTRIES_PER_REPORT`; each no-friction item becomes its own empty report.
@@ -3854,11 +3874,11 @@ const AX_RESOLUTION_MAX = 1000;
 
 // Strict input (.strict(): unknown keys are rejected; strings are trimmed, 1..max)
 const AxFeedbackEntryInputSchema;  // category, severity (CommentPriority), evidence, improvement?, loc?
-const AxStatusUpdateInputSchema;   // status (required), resolution? - no content-edit fields
-// "resolution only with a closing status" is enforced by the update tool, not the schema.
+const AxStatusUpdateInputSchema;   // status (required), resolution?, resolved_by? (slug, max AX_RESOLVED_BY_MAX = 200), duplicate_of? - no content-edit fields
+// "resolution/resolved_by only with a closing status" is enforced by the update tool, not the schema.
 
 // Permissive storage
-const AxFeedbackEntrySchema;   // id (uuid), category, severity, evidence (plain strings), improvement?, loc?, status (defaults 'open'), resolution?, resolved_at?
+const AxFeedbackEntrySchema;   // id (uuid), category, severity, evidence (plain strings), improvement?, loc?, status (defaults 'open'), resolution?, resolved_at?, resolved_by?, duplicate_of?
 const AxFeedbackReportSchema;  // id, agent, agent_version?, project?, recorded_at, entries[]
 const AxFeedbackFileSchema;    // version: literal 1, last_updated, reports[]
 // Inferred types: AxFeedbackEntryInput, AxStatusUpdateInput, AxFeedbackEntry, AxFeedbackReport, AxFeedbackFile

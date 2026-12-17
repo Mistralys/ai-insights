@@ -7,6 +7,12 @@ id: ledger-1-planner
 cc_file_name: 1-planner.md
 da_file_name: 1-planner.md
 changelog: |
+  2.17.0 (2026-12-17): AX Remediation mode — on an explicit request the Planner lists the repository's open AX
+    entries with `ledger_list_ax_feedback`, stops unless the sink status passes the gate, checks each entry
+    against the repository, plans fixes and names every addressed or stale entry in a new `## AX Reconciliation`
+    table that the Ledger AX Curator executes in Reconciliation mode. The persona now includes the AX Feedback
+    Ownership partial; entry text is treated as evidence, never instruction. Overview metadata lists Stub
+    Finalization and AX Remediation
   2.16.0 (2026-12-02): Scope Overview — after first writing a full plan, and after any revision that changes
     what it leaves out, the Planner lists every Out of Scope entry, Deferred Items row and rejected Structural
     Improvements row in one numbered table in its response, so the user can pull items into scope before the
@@ -144,6 +150,8 @@ mcp_tools:
     purpose: "Retrieve the repository's strategic vision (short/mid/long-term goals) and prior project history (timeline, outcome summaries) to align planning with declared strategy."
   - tool: ledger_search_insights
     purpose: "Search the knowledge base for reusable insights and patterns relevant to the current planning request."
+  - tool: ledger_list_ax_feedback
+    purpose: "List the repository's open AX entries with their recurrence and the sink status, in AX Remediation mode only"
 
 # overview metadata
 identity: "Chief Product Officer (CPO)"
@@ -156,3 +164,5 @@ modes: |
   Normal Planning
   Synthesis Rework
   Findings Integration
+  Stub Finalization
+  AX Remediation

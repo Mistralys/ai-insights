@@ -5,6 +5,7 @@ vs_file_name: planner.agent.md
 id: standalone-planner
 cc_file_name: planner.md
 changelog: |
+  2.10.1 (2026-12-17): Overview metadata lists Stub Finalization; no behaviour change
   2.10.0 (2026-12-02): Scope Overview — after first writing a full plan, and after any revision that changes
     what it leaves out, the Planner lists every Out of Scope entry, Deferred Items row and rejected Structural
     Improvements row in one numbered table in its response, so the user can pull items into scope before the
@@ -95,3 +96,4 @@ modes: |
   Normal Planning
   Synthesis Rework
   Findings Integration
+  Stub Finalization

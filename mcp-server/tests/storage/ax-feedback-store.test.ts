@@ -11,6 +11,7 @@ import {
   updateAxEntryStatus,
   deleteAxEntries,
   importAxReports,
+  groupDuplicates,
   AxFeedbackFileInvalidError,
 } from '../../src/storage/ax-feedback-store.js';
 import { LedgerStore } from '../../src/storage/ledger-store.js';
@@ -139,6 +140,35 @@ describe('storage/ax-feedback-store.ts', () => {
     await appendAxReport(store, REPO, input('x'));
     const dirs = await LedgerStore.listAllProjectDirs(store);
     expect(dirs).toEqual([projDir]);
+  });
+
+  describe('resolved_by', () => {
+    async function one(): Promise<string> {
+      const { report } = await appendAxReport(store, REPO, input('r'));
+      return report.entries[0].id;
+    }
+    async function entry(id: string) {
+      const f = await readAxFeedbackFile(store, REPO);
+      return f.reports.flatMap((r) => r.entries).find((e) => e.id === id)!;
+    }
+
+    it('is stored on resolved and dismissed, removed on open and on a re-close without it', async () => {
+      const id = await one();
+      await updateAxEntryStatus(store, REPO, [id], { status: 'resolved', resolved_by: 'plan-a' });
+      expect((await entry(id)).resolved_by).toBe('plan-a');
+      await updateAxEntryStatus(store, REPO, [id], { status: 'dismissed', resolved_by: 'plan-b' });
+      expect((await entry(id)).resolved_by).toBe('plan-b');
+      await updateAxEntryStatus(store, REPO, [id], { status: 'resolved' });
+      expect((await entry(id)).resolved_by).toBeUndefined();
+      await updateAxEntryStatus(store, REPO, [id], { status: 'resolved', resolved_by: 'plan-a' });
+      await updateAxEntryStatus(store, REPO, [id], { status: 'open' });
+      expect((await entry(id)).resolved_by).toBeUndefined();
+    });
+
+    it('still reads a store file lacking the field', async () => {
+      const id = await one();
+      expect((await entry(id)).resolved_by).toBeUndefined();
+    });
   });
 
   describe('duplicate retirement', () => {
@@ -302,6 +332,55 @@ describe('storage/ax-feedback-store.ts', () => {
       const res = await importAxReports(store, REPO, [fr('a'), fr('b')]);
       expect(res.alreadyStored).toBe(1);
       expect(res.entryIds).toHaveLength(1);
+    });
+  });
+
+  describe('groupDuplicates', () => {
+    const entry = (id: string, duplicate_of?: string) => ({
+      id,
+      category: 'tooling' as const,
+      severity: 'low' as const,
+      evidence: id,
+      status: duplicate_of ? ('dismissed' as const) : ('open' as const),
+      ...(duplicate_of ? { duplicate_of } : {}),
+    });
+    const report = (agent: string, entries: ReturnType<typeof entry>[]) =>
+      ({ id: randomUUID(), agent, recorded_at: '2026-01-01T00:00:00Z', entries }) as never;
+
+    it('returns an empty map without pointers', () => {
+      expect(groupDuplicates([report('A', [entry('a'), entry('b')])]).size).toBe(0);
+    });
+
+    it('groups one survivor with one duplicate', () => {
+      const g = groupDuplicates([report('A', [entry('s')]), report('B', [entry('d', 's')])]);
+      expect([...g.keys()]).toEqual(['s']);
+      expect(g.get('s')).toEqual({ duplicate_ids: ['d'], distinct_agents: 2 });
+    });
+
+    it('keeps two groups separate', () => {
+      const g = groupDuplicates([
+        report('A', [entry('s1'), entry('s2'), entry('d1', 's1'), entry('d2', 's2')]),
+      ]);
+      expect(g.size).toBe(2);
+      expect(g.get('s1')?.duplicate_ids).toEqual(['d1']);
+      expect(g.get('s2')?.duplicate_ids).toEqual(['d2']);
+    });
+
+    it('holds both ids on C and not B after A->B then B->C re-pointing', () => {
+      const g = groupDuplicates([report('A', [entry('a', 'c'), entry('b', 'c'), entry('c')])]);
+      expect(g.has('b')).toBe(false);
+      expect(g.get('c')?.duplicate_ids.sort()).toEqual(['a', 'b']);
+    });
+
+    it('does not double-count a repeated agent and is 1 for a single-agent group', () => {
+      const g = groupDuplicates([
+        report('A', [entry('s'), entry('d1', 's')]),
+        report('A', [entry('d2', 's')]),
+        report('B', [entry('s2'), entry('d3', 's2')]),
+        report('C', [entry('d4', 's2')]),
+      ]);
+      expect(g.get('s')?.distinct_agents).toBe(1);
+      expect(g.get('s2')?.distinct_agents).toBe(2);
     });
   });
 });

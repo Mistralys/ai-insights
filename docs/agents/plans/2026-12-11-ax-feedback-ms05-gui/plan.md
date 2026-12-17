@@ -21,6 +21,7 @@ This milestone brings AX into the MCP server GUI, so a person can see what agent
 - A GUI view of a repository's AX entries, with filtering by status, category, severity, agent and project, and a view of the aggregates the list tool already provides.
 - Lifecycle actions in the GUI on single entries and on selections: resolve with a note, dismiss, reopen and delete.
 - A way to reach a project's own AX entries from that project's detail page.
+- Use of the list tool's server-side support from MS03: the `entries` view, filters and paging, the recurrence fields (`duplicate_count`, `duplicate_ids`, `distinct_agents`), the `sink` status as an "import pending" hint, and `resolved_by` as a link from a closed entry to its plan.
 - The GUI's own manifest, API and verification path, which the MCP server GUI keeps separate from the server's.
 
 ## Dependencies

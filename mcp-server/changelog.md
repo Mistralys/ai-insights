@@ -13,6 +13,8 @@ list, update, delete and import the `## AX Feedback` reports, kept per repositor
 - Tools: `ledger_update_ax_feedback` accepts `duplicate_of` to retire entries as duplicates of a surviving entry.
 - Tools: `ledger_delete_ax_feedback` now also reports `duplicate_pointers_cleared`.
 - Tools: Help documentation added for all five tools.
+- Tools: `ledger_list_ax_feedback` gains an `entries` view, category/severity/agent/entry-id/`resolved_by` filters, `limit`/`offset` paging, a read-only `sink` status, and per-entry `duplicate_count`, `duplicate_ids` and `distinct_agents`.
+- Tools: `ledger_update_ax_feedback` accepts `resolved_by`, the plan name of the plan that closed the entries.
 
 ## v2.14.0 - Pipeline Stage Correction, Derived Tool Registry and Completed Help (Breaking-XS)
 

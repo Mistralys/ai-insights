@@ -75,6 +75,21 @@ describe('Ledger AX Curator persona content', () => {
     expect(content).toContain('`resolved` or `dismissed`');
   });
 
+  it('ignores trailing columns of the Reconciliation table', () => {
+    expect(content).toContain('Columns after `Change` are ignored');
+  });
+
+  it('breaks survivor ties on duplicate_count after evidence and severity', () => {
+    expect(content).toContain(
+      'the entry with the clearest evidence, then highest severity, then the entry with the higher `duplicate_count`',
+    );
+  });
+
+  it('looks entries up by entry_ids and records resolved_by', () => {
+    expect(content).toContain('`entry_ids` filter');
+    expect(content).toContain('`resolved_by`');
+  });
+
   it('states the retirement and approval rules', () => {
     expect(content).toContain('duplicate_of');
     expect(content).toContain('Retire duplicates, never delete them');

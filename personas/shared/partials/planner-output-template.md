@@ -20,6 +20,13 @@
 | Insight ID | Title | What the plan overtakes | Executed by |
 |------------|-------|-------------------------|-------------|
 | {UUID} | {title} | {the specific claim the change invalidates or supersedes} | {{agent_ledger_knowledge_curator}} (Targeted Reconciliation) |
+
+## AX Reconciliation
+{Optional — omit outside AX Remediation mode; one row per addressed or stale entry; the first three columns are the {{agent_ledger_ax_curator}}'s Reconciliation input and must not be renamed or reordered; write the `Entry` excerpt on one line and escape every `|` in it as `\|`}
+
+| Entry ID | Outcome | Change | Entry |
+|----------|---------|--------|-------|
+| {UUID} | resolved \| dismissed | {step, file or document that closes it} | {category} / {severity}: {evidence excerpt} |
 {{/if}}
 
 ## Milestones
@@ -81,7 +88,7 @@
 - {What this plan intentionally ignores} — {Why it is left out}
 
 ## Human Actions
-{Optional — omit the section entirely when the plan needs none. Every action only a person can perform: an account created, a credential issued, a service enabled, an approval given. Each one is a prerequisite the user completes before the run starts or a follow-up after it ends — never an entry in Detailed Steps, which agents execute unattended. A milestone plan followed by a stub always carries an `After the run` row: "Finalize MS{NEXT_NN} with the Planner, passing this plan's `synthesis.md`", because finalizing is a new Planner session that a person starts. Where the next milestone is already a full plan, the row reads "Integrate this plan's `synthesis.md` into MS{NEXT_NN} with the Planner" instead.}
+{Optional — omit the section entirely when the plan needs none. Every action only a person can perform: an account created, a credential issued, a service enabled, an approval given. Each one is a prerequisite the user completes before the run starts or a follow-up after it ends — never an entry in Detailed Steps, which agents execute unattended. A milestone plan followed by a stub always carries an `After the run` row: "Finalize MS{NEXT_NN} with the Planner, passing this plan's `synthesis.md`", because finalizing is a new Planner session that a person starts. Where the next milestone is already a full plan, the row reads "Integrate this plan's `synthesis.md` into MS{NEXT_NN} with the Planner" instead.{{#if has_mcp}} An AX remediation plan always carries an `After the run` row: "Run the {{agent_ledger_ax_curator}} in Reconciliation mode with this plan's `synthesis.md` and its `## AX Reconciliation` table".{{/if}}}
 
 | # | Action | When | Why an agent cannot do it |
 |---|--------|------|---------------------------|

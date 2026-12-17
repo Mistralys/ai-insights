@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtemp, rm, readFile, writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -7,6 +7,16 @@ import { _internal } from '../../src/tools/ax-feedback.js';
 import { AX_CATEGORIES } from '../../src/schema/ax-feedback.js';
 import { TOOL_MODULES, registerAllTools } from '../../src/tools/registry.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { resolveProjectPath } from '../../src/utils/project-resolver.js';
+
+// Pass-through spy: handlers call resolveProjectPath through the module-local
+// binding, so mocking the import (not `_internal`) is what intercepts calls.
+vi.mock('../../src/utils/project-resolver.js', async () => {
+  const actual = await vi.importActual<typeof import('../../src/utils/project-resolver.js')>(
+    '../../src/utils/project-resolver.js',
+  );
+  return { ...actual, resolveProjectPath: vi.fn(actual.resolveProjectPath) };
+});
 
 const { addAxFeedback, listAxFeedback, updateAxFeedback, deleteAxFeedback, resolveAxTarget, resolveAxProject } = _internal;
 
@@ -106,13 +116,21 @@ describe('tools/ax-feedback.ts', () => {
       expect(await resolveAxProject({ cwd_path: repoRoot })).toBeUndefined();
     });
 
+    it('returns the slug of the ledger project containing cwd_path', async () => {
+      vi.mocked(resolveProjectPath).mockResolvedValueOnce(planPath());
+      expect(await resolveAxProject({ cwd_path: repoRoot })).toBe('2026-12-16-some-plan');
+      expect(resolveProjectPath).toHaveBeenLastCalledWith({ cwd_path: repoRoot });
+    });
+
     it('is not needed by update and delete called with a cwd_path', async () => {
       const ids = json(await add()).entry_ids;
+      vi.mocked(resolveProjectPath).mockClear();
       const u = await updateAxFeedback({ cwd_path: repoRoot, entry_ids: ids, status: 'resolved' } as any, store) as R;
       expect(u.isError).toBeUndefined();
       expect(json(u).updated).toEqual(ids);
       const d = await deleteAxFeedback({ cwd_path: repoRoot, entry_ids: ids } as any, store) as R;
       expect(d.isError).toBeUndefined();
+      expect(resolveProjectPath).not.toHaveBeenCalled();
     });
   });
 
@@ -224,6 +242,131 @@ describe('tools/ax-feedback.ts', () => {
       expect(out.by_category.weird).toBe(1);
       expect(out.by_category.tooling).toBe(0);
     });
+
+    const L = (extra: Record<string, unknown> = {}) =>
+      listAxFeedback({ repository_name: 'my-repo', ...extra } as any, store) as Promise<R>;
+    const storeFile = () => join(store, '.ax-feedback', 'my-repo.json');
+
+    describe('recurrence, views, filters, paging, sink', () => {
+      let ids: string[];
+      beforeEach(async () => {
+        const a = json(await add({ project_path: planPath(), entries: [entry('a', 'tooling', 'low'), entry('b', 'context', 'high')] }));
+        const b = json(await add({ agent: 'QA', entries: [entry('c', 'tooling', 'medium')] }));
+        const c = json(await add({ agent: 'Reviewer', entries: [entry('d', 'tooling', 'low')] }));
+        await add({ agent: 'QA', entries: [] });
+        ids = [...a.entry_ids, ...b.entry_ids, ...c.entry_ids];
+        // c and d duplicate a; QA and Reviewer are distinct from Developer.
+        await updateAxFeedback({ repository_name: 'my-repo', entry_ids: [ids[2], ids[3]], status: 'dismissed', duplicate_of: ids[0] } as any, store);
+      });
+
+      it('counts recurrence on the unfiltered store, in both views', async () => {
+        for (const view of ['reports', 'entries']) {
+          const out = json(await L({ status: 'open', scope: 'project', project_path: planPath(), view }));
+          const entries = view === 'entries' ? out.entries : out.reports.flatMap((r: any) => r.entries);
+          const survivor = entries.find((e: any) => e.id === ids[0]);
+          expect(survivor.duplicate_count).toBe(2);
+          expect(survivor.duplicate_ids.sort()).toEqual([ids[2], ids[3]].sort());
+          expect(survivor.distinct_agents).toBe(3);
+          const lone = entries.find((e: any) => e.id === ids[1]);
+          expect([lone.duplicate_count, lone.duplicate_ids, lone.distinct_agents]).toEqual([0, [], 1]);
+        }
+      });
+
+      it('leaves the store untouched and derives nothing into it', async () => {
+        const before = await readFile(storeFile(), 'utf8');
+        await L({ view: 'entries' });
+        await L({ limit: 1 });
+        const after = await readFile(storeFile(), 'utf8');
+        expect(after).toBe(before);
+        expect(after).not.toContain('duplicate_count');
+        expect(after).not.toContain('distinct_agents');
+      });
+
+      it('returns the flat entries view in store order and the default keys otherwise', async () => {
+        const flat = json(await L({ view: 'entries' }));
+        expect(flat.reports).toBeUndefined();
+        expect(flat.entries.map((e: any) => e.id)).toEqual(ids);
+        expect(flat.entries[0]).toMatchObject({ agent: 'Developer', project: '2026-12-16-some-plan' });
+        expect(flat.entries[0].report_id).toBeTruthy();
+        expect(flat.entries[0].recorded_at).toBeTruthy();
+        expect(flat.entries[2].project).toBeUndefined();
+        expect(flat.entries[2].agent_version).toBeUndefined();
+
+        const def = json(await L());
+        expect(def.view).toBe('reports');
+        expect(def.entries).toBeUndefined();
+        expect(Object.keys(def)).toEqual(expect.arrayContaining(['view', 'returned', 'next_offset', 'sink', 'reports']));
+        expect(def.reports).toHaveLength(4);
+        expect(def.returned).toBe(4);
+        expect(def.next_offset).toBeNull();
+        expect(def.sink).toBeNull();
+        expect(def.sink_error).toBeUndefined();
+      });
+
+      it('narrows by each filter, ANDs across and ORs within, and aggregates the filtered set', async () => {
+        const cat = json(await L({ category: ['context'] }));
+        expect(cat.total_entries).toBe(1);
+        expect(cat.total_reports).toBe(1);
+        expect(cat.by_category.context).toBe(1);
+        expect(json(await L({ category: ['context', 'tooling'] })).total_entries).toBe(4);
+        expect(json(await L({ severity: ['low'] })).total_entries).toBe(2);
+        const agent = json(await L({ agent: ['QA'] }));
+        expect(agent.total_reports).toBe(2);
+        expect(agent.reports_without_friction).toBe(1);
+        expect(json(await L({ entry_ids: [ids[1], ids[3]] })).total_entries).toBe(2);
+        expect(json(await L({ category: ['tooling'], severity: ['low'], agent: ['Developer'] })).total_entries).toBe(1);
+        expect(json(await L({ category: ['other'] })).total_reports).toBe(0);
+      });
+
+      it('filters by the stored resolved_by field', async () => {
+        const f = JSON.parse(await readFile(storeFile(), 'utf8'));
+        f.reports[0].entries[1].resolved_by = 'Planner';
+        await writeFile(storeFile(), JSON.stringify(f));
+        const out = json(await L({ resolved_by: ['Planner'], view: 'entries' }));
+        expect(out.entries.map((e: any) => e.id)).toEqual([ids[1]]);
+        expect(json(await L({ resolved_by: ['Nobody'] })).total_entries).toBe(0);
+      });
+
+      it('pages reports and entries with stable aggregates', async () => {
+        const full = json(await L());
+        const p1 = json(await L({ limit: 3 }));
+        expect(p1.reports).toHaveLength(3);
+        expect(p1.returned).toBe(3);
+        expect(p1.next_offset).toBe(3);
+        const p2 = json(await L({ limit: 3, offset: 3 }));
+        expect(p2.returned).toBe(1);
+        expect(p2.next_offset).toBeNull();
+        for (const k of ['total_reports', 'total_entries', 'by_category', 'by_severity', 'by_status', 'by_agent']) {
+          expect(p1[k]).toEqual(full[k]);
+        }
+        const e1 = json(await L({ view: 'entries', limit: 2 }));
+        expect(e1.entries.map((e: any) => e.id)).toEqual(ids.slice(0, 2));
+        expect(e1.next_offset).toBe(2);
+        const e2 = json(await L({ view: 'entries', limit: 2, offset: 2 }));
+        expect(e2.next_offset).toBeNull();
+        expect(e2.total_entries).toBe(4);
+        expect((await L({ limit: 0 })).isError).toBe(true);
+      });
+
+      it('probes the sink read-only, echoing the root', async () => {
+        await mkdir(join(repoRoot, 'docs', 'agents'), { recursive: true });
+        await writeFile(join(repoRoot, 'docs', 'agents', 'ax-feedback.jsonl'), '{}\n');
+        const out = json(await L({ cwd_path: repoRoot }));
+        expect(out.sink).toEqual({ root: repoRoot, pending: true, set_aside: false });
+        const sub = json(await L({ cwd_path: join(repoRoot, 'docs') }));
+        expect(sub.sink.root).toBe(join(repoRoot, 'docs'));
+        expect(sub.sink.pending).toBe(false);
+        expect(await readFile(join(repoRoot, 'docs', 'agents', 'ax-feedback.jsonl'), 'utf8')).toBe('{}\n');
+      });
+
+      it('survives an unusable cwd_path with sink_error', async () => {
+        const r = await L({ cwd_path: 'relative/path' });
+        expect(r.isError).toBeUndefined();
+        const out = json(r);
+        expect(out.sink).toBeNull();
+        expect(typeof out.sink_error).toBe('string');
+      });
+    });
   });
 
   describe('update', () => {
@@ -242,6 +385,17 @@ describe('tools/ax-feedback.ts', () => {
       expect(e.status).toBe('open');
       expect(e.resolution).toBeUndefined();
       expect(e.resolved_at).toBeUndefined();
+    });
+
+    it('stores resolved_by, round-trips it through list, and rejects open or non-slug values', async () => {
+      const ids = json(await add()).entry_ids;
+      const call = (a: Record<string, unknown>) =>
+        updateAxFeedback({ repository_name: 'my-repo', entry_ids: ids, ...a } as any, store) as Promise<R>;
+      expect((await call({ status: 'open', resolved_by: 'plan-x' })).isError).toBe(true);
+      expect((await call({ status: 'resolved', resolved_by: 'docs/plans/plan-x' })).isError).toBe(true);
+      expect((await call({ status: 'resolved', resolved_by: 'plan-x' })).isError).toBeUndefined();
+      const e = json(await listAxFeedback({ repository_name: 'my-repo' } as any, store) as R).reports[0].entries[0];
+      expect(e.resolved_by).toBe('plan-x');
     });
 
     it('validates status, resolution and id counts', async () => {

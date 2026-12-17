@@ -12,7 +12,11 @@
  * Rendered rules: the ledger branch of the shared partial appears in an
  * `ax_ledger` persona only, the standalone sink branch everywhere else, no
  * placeholder survives, and the update/delete/import lifecycle tools render in
- * the `ledger-ax-curator` persona only (which must render all three).
+ * the `ledger-ax-curator` persona only (which must render all three). The
+ * branch check is entered only by an exact `## AX Feedback` heading line
+ * (`AX_HEADING_RE`, line-anchored), so headings such as `## AX Feedback
+ * Ownership` do not trigger it. Rendered targets of the slugs in
+ * `AX_CONTRACT_RENDERERS` must also carry the reconciliation contract string.
  *
  * Used by build-personas.js.
  */
@@ -35,7 +39,15 @@ const TOOL_OWNERS = {
     'ledger_import_ax_feedback',
   ],
 };
-const AX_HEADING      = '## AX Feedback';
+/** Line-anchored exact AX Feedback heading (trailing blanks allowed). */
+export const AX_HEADING_RE = /^## AX Feedback[ \t]*$/m;
+/** Column header of the AX reconciliation table shared by Curator and Planner. */
+export const AX_RECONCILIATION_CONTRACT = 'Entry ID | Outcome | Change';
+/** Persona slug -> string its rendered output must contain (contract parity). */
+export const AX_CONTRACT_RENDERERS = {
+  'ledger-ax-curator': AX_RECONCILIATION_CONTRACT,
+  '1-planner': '| ' + AX_RECONCILIATION_CONTRACT + ' |',
+};
 /** Text that only the standalone branch of the shared partial renders. */
 export const SINK_MARKER = 'transient, gitignored sink file';
 
@@ -155,7 +167,12 @@ export function checkRenderedAxBranches(results) {
       }
     }
 
-    if (!text.includes(AX_HEADING)) continue;
+    const required = AX_CONTRACT_RENDERERS[slug];
+    if (required && !text.includes(required)) {
+      errors.push(`${where}: renders no AX reconciliation contract "${required}"`);
+    }
+
+    if (!AX_HEADING_RE.test(text)) continue;
 
     const hasAdd  = text.includes(ADD_TOOL);
     const hasSink = text.includes(SINK_MARKER);

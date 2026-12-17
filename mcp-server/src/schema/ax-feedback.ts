@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { uuidField } from './common.js';
+import { SLUG_REGEX, uuidField } from './common.js';
 import { CommentPriority } from './enums.js';
 
 /**
@@ -35,6 +35,7 @@ export const AX_EVIDENCE_MAX = 2000;
 export const AX_IMPROVEMENT_MAX = 2000;
 export const AX_LOC_MAX = 300;
 export const AX_RESOLUTION_MAX = 1000;
+export const AX_RESOLVED_BY_MAX = 200;
 
 /** Maximum size of the transient sink file (or its set-aside copy) the import accepts: 1 MiB. */
 export const AX_SINK_MAX_BYTES = 1024 * 1024;
@@ -62,6 +63,8 @@ export const AxStatusUpdateInputSchema = z.object({
   status: AxStatus.describe(`New status: ${AX_STATUSES.join(', ')}.`),
   resolution: z.string().trim().min(1).max(AX_RESOLUTION_MAX).optional()
     .describe(`Note on the plan or change that closed the entry (1-${AX_RESOLUTION_MAX} chars).`),
+  resolved_by: z.string().regex(SLUG_REGEX).max(AX_RESOLVED_BY_MAX).optional()
+    .describe(`Plan name (slug, no path) of the plan that closed the entry (max ${AX_RESOLVED_BY_MAX} chars). Accepted only with status "resolved" or "dismissed".`),
   duplicate_of: uuidField().optional()
     .describe('Id of the surviving entry this one duplicates. Accepted only with status "dismissed".'),
 }).strict();
@@ -79,6 +82,8 @@ export const AxFeedbackEntrySchema = z.object({
   status: z.string().default('open'),
   resolution: z.string().optional(),
   resolved_at: z.string().optional(),
+  /** Plan name that closed the entry (permissive: tolerant reader; written by the update tool). */
+  resolved_by: z.string().optional(),
   /** Id of the surviving entry this (dismissed) entry duplicates. Permissive: tolerant reader. */
   duplicate_of: z.string().optional(),
 });

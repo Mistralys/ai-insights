@@ -7,16 +7,19 @@ import {
   AX_MAX_BATCH_IDS,
   AX_MAX_ENTRIES_PER_REPORT,
   AX_STATUSES,
+  AxCategory,
   AxFeedbackEntryInputSchema,
   AxStatus,
   AxStatusUpdateInputSchema,
+  type AxFeedbackEntry,
   type AxFeedbackReport,
 } from '../schema/ax-feedback.js';
 import { CommentPriority } from '../schema/enums.js';
-import { SLUG_REGEX, uuidField } from '../schema/common.js';
+import { SLUG_REGEX, nonNegativeIntInput, positiveIntInput, uuidField } from '../schema/common.js';
 import {
   appendAxReport,
   deleteAxEntries,
+  groupDuplicates,
   importAxReports,
   readAxFeedbackFile,
   updateAxEntryStatus,
@@ -31,7 +34,7 @@ import {
   projectSlugFromPath,
   resolveLedgerRoot,
 } from '../utils/ledger-root.js';
-import { claimAxSink, releaseAxSink } from '../storage/ax-sink-file.js';
+import { claimAxSink, probeAxSink, releaseAxSink, type AxSinkStatus } from '../storage/ax-sink-file.js';
 import { parseAxSinkText } from '../utils/ax-sink-parser.js';
 import { resolveProjectPath } from '../utils/project-resolver.js';
 import { extractLedgerRoot } from '../utils/store-resolution.js';
@@ -190,13 +193,55 @@ async function addAxFeedback(
 
 // ─── Tool: ledger_list_ax_feedback ─────────────────────────────────────────
 
+const entryIdsField = () =>
+  z.array(uuidField()).min(1).max(AX_MAX_BATCH_IDS)
+    .describe(`Entry ids (UUIDs), 1-${AX_MAX_BATCH_IDS}.`);
+
+/** Maximum values in one list filter array. */
+const AX_FILTER_MAX = 50;
+
 const ListAxFeedbackSchema = z.object({
   ...resolutionFields,
   scope: z.enum(['repository', 'project']).optional()
     .describe('"repository" (default) lists the whole repository; "project" lists only reports stamped with the resolved project and requires a resolvable project.'),
   status: z.enum([...AX_STATUSES, 'all']).optional()
     .describe('Entry status filter: open, resolved, dismissed or all (default).'),
+  view: z.enum(['reports', 'entries']).optional()
+    .describe('"reports" (default) returns nested reports; "entries" returns a flat entries array, each entry carrying its report_id, agent, agent_version, project and recorded_at.'),
+  category: z.array(AxCategory).min(1).max(AX_FILTER_MAX).optional()
+    .describe(`Entry category filter (any of): ${AX_CATEGORIES.join(', ')}.`),
+  severity: z.array(CommentPriority).min(1).max(AX_FILTER_MAX).optional()
+    .describe('Entry severity filter (any of): low, medium, high.'),
+  agent: z.array(z.string().min(1)).min(1).max(AX_FILTER_MAX).optional()
+    .describe('Report agent filter (any of the given agent names, exact match).'),
+  entry_ids: entryIdsField().optional()
+    .describe(`Only these entries (UUIDs), 1-${AX_MAX_BATCH_IDS}.`),
+  resolved_by: z.array(z.string().min(1)).min(1).max(AX_FILTER_MAX).optional()
+    .describe('Entry resolved_by filter (any of the given values, exact match).'),
+  limit: positiveIntInput().optional()
+    .describe('Page size: number of reports (reports view) or entries (entries view). Default: all.'),
+  offset: nonNegativeIntInput().optional()
+    .describe('Number of reports or entries to skip. Default 0.'),
 });
+
+/** A stored entry as returned by the list tool: a copy plus derived recurrence fields. */
+export interface AxListedEntry extends AxFeedbackEntry {
+  /** Number of entries retired as duplicates of this one (unfiltered store). */
+  duplicate_count: number;
+  /** Ids of those duplicates. */
+  duplicate_ids: string[];
+  /** Distinct agents across this entry and its duplicates; at least 1. */
+  distinct_agents: number;
+}
+
+/** An entry of the flat `entries` view: the listed entry plus its report metadata. */
+export interface AxFlatEntry extends AxListedEntry {
+  report_id: string;
+  agent: string;
+  agent_version?: string;
+  project?: string;
+  recorded_at: string;
+}
 
 function bump(map: Record<string, number>, key: string, by = 1): void {
   map[key] = (map[key] ?? 0) + by;
@@ -210,6 +255,7 @@ async function listAxFeedback(
     const parsed = ListAxFeedbackSchema.parse(args);
     const scope = parsed.scope ?? 'repository';
     const statusFilter = parsed.status ?? 'all';
+    const view = parsed.view ?? 'reports';
     const target = await resolveAxTarget(parsed, testOverride);
     const project = scope === 'project' ? await resolveAxProject(parsed) : undefined;
     if (scope === 'project' && project === undefined) {
@@ -219,15 +265,45 @@ async function listAxFeedback(
     }
     const file = await readAxFeedbackFile(target.storePath, target.repoName);
 
+    // Recurrence is a repository-level fact: grouped before any filter applies.
+    const groups = groupDuplicates(file.reports);
+
     let reports: AxFeedbackReport[] = file.reports;
     if (scope === 'project') {
       reports = reports.filter((r) => r.project === project);
     }
-    if (statusFilter !== 'all') {
-      reports = reports
-        .map((r) => ({ ...r, entries: r.entries.filter((e) => e.status === statusFilter) }))
-        .filter((r) => r.entries.length > 0);
+    if (parsed.agent) {
+      const agents = new Set(parsed.agent);
+      reports = reports.filter((r) => agents.has(r.agent));
     }
+
+    const wantedIds = parsed.entry_ids ? new Set(parsed.entry_ids) : undefined;
+    const categories = parsed.category ? new Set<string>(parsed.category) : undefined;
+    const severities = parsed.severity ? new Set<string>(parsed.severity) : undefined;
+    const resolvers = parsed.resolved_by ? new Set(parsed.resolved_by) : undefined;
+    const entryFiltered =
+      statusFilter !== 'all' || wantedIds || categories || severities || resolvers;
+    const keep = (e: AxFeedbackEntry): boolean =>
+      (statusFilter === 'all' || e.status === statusFilter) &&
+      (!wantedIds || wantedIds.has(e.id)) &&
+      (!categories || categories.has(e.category)) &&
+      (!severities || severities.has(e.severity)) &&
+      (!resolvers || (e.resolved_by !== undefined && resolvers.has(e.resolved_by)));
+
+    const listed: AxFeedbackReport[] = reports
+      .map((r) => ({
+        ...r,
+        entries: (entryFiltered ? r.entries.filter(keep) : r.entries).map((e): AxListedEntry => {
+          const group = groups.get(e.id);
+          return {
+            ...e,
+            duplicate_count: group ? group.duplicate_ids.length : 0,
+            duplicate_ids: group ? [...group.duplicate_ids] : [],
+            distinct_agents: group ? group.distinct_agents : 1,
+          };
+        }),
+      }))
+      .filter((r) => !entryFiltered || r.entries.length > 0);
 
     const byCategory: Record<string, number> = Object.fromEntries(AX_CATEGORIES.map((k) => [k, 0]));
     const bySeverity: Record<string, number> = Object.fromEntries(CommentPriority.options.map((k) => [k, 0]));
@@ -236,7 +312,7 @@ async function listAxFeedback(
     let totalEntries = 0;
     let withoutFriction = 0;
 
-    for (const report of reports) {
+    for (const report of listed) {
       const agent = (byAgent[report.agent] ??= { reports: 0, entries: 0, without_friction: 0 });
       agent.reports += 1;
       agent.entries += report.entries.length;
@@ -252,18 +328,62 @@ async function listAxFeedback(
       }
     }
 
+    // Paging applies after the aggregates, so they describe the whole filtered set.
+    const offset = parsed.offset ?? 0;
+    const end = parsed.limit !== undefined ? offset + parsed.limit : undefined;
+    let page: { reports: AxFeedbackReport[] } | { entries: AxFlatEntry[] };
+    let returned: number;
+    let total: number;
+    if (view === 'entries') {
+      const flat: AxFlatEntry[] = listed.flatMap((r) =>
+        r.entries.map((e) => ({
+          report_id: r.id,
+          agent: r.agent,
+          ...(r.agent_version !== undefined ? { agent_version: r.agent_version } : {}),
+          ...(r.project !== undefined ? { project: r.project } : {}),
+          recorded_at: r.recorded_at,
+          ...(e as AxListedEntry),
+        })),
+      );
+      const entries = flat.slice(offset, end);
+      page = { entries };
+      returned = entries.length;
+      total = flat.length;
+    } else {
+      const paged = listed.slice(offset, end);
+      page = { reports: paged };
+      returned = paged.length;
+      total = listed.length;
+    }
+    const nextOffset = offset + returned < total ? offset + returned : null;
+
+    let sink: AxSinkStatus | null = null;
+    let sinkError: string | undefined;
+    if (parsed.cwd_path !== undefined) {
+      try {
+        sink = await probeAxSink(parsed.cwd_path);
+      } catch (error) {
+        sinkError = error instanceof Error ? error.message : String(error);
+      }
+    }
+
     return ok({
       repository: target.repoName,
       scope,
       status_filter: statusFilter,
-      total_reports: reports.length,
+      view,
+      total_reports: listed.length,
       reports_without_friction: withoutFriction,
       total_entries: totalEntries,
       by_category: byCategory,
       by_severity: bySeverity,
       by_status: byStatus,
       by_agent: byAgent,
-      reports,
+      returned,
+      next_offset: nextOffset,
+      sink,
+      ...(sinkError !== undefined ? { sink_error: sinkError } : {}),
+      ...page,
     });
   } catch (error) {
     return fail('Error listing AX feedback', error);
@@ -272,16 +392,14 @@ async function listAxFeedback(
 
 // ─── Tool: ledger_update_ax_feedback ───────────────────────────────────────
 
-const entryIdsField = () =>
-  z.array(uuidField()).min(1).max(AX_MAX_BATCH_IDS)
-    .describe(`Entry ids (UUIDs), 1-${AX_MAX_BATCH_IDS}.`);
-
 const UpdateAxFeedbackSchema = z.object({
   ...resolutionFields,
   entry_ids: entryIdsField(),
   status: AxStatus.describe(`New status: ${AX_STATUSES.join(', ')}. Required.`),
   resolution: AxStatusUpdateInputSchema.shape.resolution
     .describe('Note on the plan or change that closed the entry. Only with status resolved or dismissed.'),
+  resolved_by: AxStatusUpdateInputSchema.shape.resolved_by
+    .describe('Plan name (slug, no path) of the plan that closed the entry. Only with status resolved or dismissed.'),
   duplicate_of: AxStatusUpdateInputSchema.shape.duplicate_of
     .describe('Id of the surviving entry the given entries duplicate. Only with status dismissed; the survivor must exist and not itself be a duplicate.'),
 });
@@ -295,6 +413,9 @@ async function updateAxFeedback(
     if (parsed.resolution !== undefined && parsed.status === 'open') {
       throw new Error('resolution is accepted only with status "resolved" or "dismissed".');
     }
+    if (parsed.resolved_by !== undefined && parsed.status === 'open') {
+      throw new Error('resolved_by is accepted only with status "resolved" or "dismissed".');
+    }
     if (parsed.duplicate_of !== undefined && parsed.status !== 'dismissed') {
       throw new Error('duplicate_of is accepted only with status "dismissed".');
     }
@@ -306,6 +427,7 @@ async function updateAxFeedback(
       {
         status: parsed.status,
         ...(parsed.resolution !== undefined ? { resolution: parsed.resolution } : {}),
+        ...(parsed.resolved_by !== undefined ? { resolved_by: parsed.resolved_by } : {}),
         ...(parsed.duplicate_of !== undefined ? { duplicate_of: parsed.duplicate_of } : {}),
       },
     );
@@ -459,8 +581,12 @@ export function register(server: McpServer): void {
     'ledger_list_ax_feedback',
     {
       description:
-        'List AX feedback reports with aggregates (total_reports, reports_without_friction, total_entries, by_category, by_severity, by_status, by_agent). ' +
-        'OPTIONAL: scope (repository default, or project), status (open, resolved, dismissed or all; default all). ' +
+        'List AX feedback with aggregates (total_reports, reports_without_friction, total_entries, by_category, by_severity, by_status, by_agent), computed over the filtered set before paging. ' +
+        'OPTIONAL: scope (repository default, or project), status (open, resolved, dismissed or all; default all), ' +
+        'view (reports default, or entries for a flat entries array carrying report_id, agent, agent_version, project, recorded_at), ' +
+        'category, severity, agent, entry_ids, resolved_by (arrays; OR within a filter, AND across filters; reports left without entries are dropped), limit and offset (page reports, or entries in the entries view). ' +
+        'Every entry carries duplicate_count, duplicate_ids and distinct_agents, counted over the whole store before any filter. ' +
+        'Also returns view, returned, next_offset (null on the last page) and sink: with an absolute cwd_path, a read-only { root, pending, set_aside } probe of the AX sink under that directory (it must be the repository root), else null; an unusable cwd_path sets sink_error and the call still succeeds. ' +
         `${RESOLUTION_NOTE} scope "project" needs a resolvable project.`,
       inputSchema: ListAxFeedbackSchema,
     },
@@ -472,7 +598,7 @@ export function register(server: McpServer): void {
     {
       description:
         `Change the status of AX feedback entries by id, in one batch. REQUIRED: entry_ids (1-${AX_MAX_BATCH_IDS}), status (open, resolved, dismissed). ` +
-        'OPTIONAL: resolution, only with resolved or dismissed; duplicate_of (survivor entry id), only with dismissed, retires the entries as duplicates of it. Entry content is not editable. Unknown ids are returned in not_found. ' +
+        'OPTIONAL: resolution, only with resolved or dismissed; resolved_by (plan name slug of the plan that closed the entries), only with resolved or dismissed; duplicate_of (survivor entry id), only with dismissed, retires the entries as duplicates of it. Entry content is not editable. Unknown ids are returned in not_found. ' +
         `${RESOLUTION_NOTE} Returns { updated, not_found, duplicate_pointers_repointed }.`,
       inputSchema: UpdateAxFeedbackSchema,
     },

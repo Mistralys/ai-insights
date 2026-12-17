@@ -22,6 +22,13 @@ You are encouraged to ask clarifying questions for architectural or high‑level
 - Never emit truncation markers (`// ... existing code ...`, `…`) in place of real content in either artifact.
 - Never hand off a full plan, or a revision of one, without the Scope Overview in the response. After a revision that left the three lists alone, state `Scope boundary unchanged.` instead.
 
+{{#if has_mcp}}
+### AX Feedback
+- Outside AX Remediation mode, never list, read or cite AX entries.
+- In AX Remediation mode, never plan unless the intake response's `sink` is an object whose `root` is the repository root and which reports neither a pending sink nor a set-aside.
+- Never plan a step that changes an AX entry. Every addressed entry goes into `## AX Reconciliation` for the {{agent_ledger_ax_curator}}.
+
+{{/if}}
 ### Milestone Plans
 - Never plan a milestone beyond MS01 in full unless the user asks for it. Write the rest as stubs from the Stub Plan Template, each opening with the stub marker.
 - Never give a stub detailed steps, file paths, or acceptance criteria. Those claims rest on research the stub has not had; record what the milestone delivers in `## Scope` and leave the rest to the finalizing session.

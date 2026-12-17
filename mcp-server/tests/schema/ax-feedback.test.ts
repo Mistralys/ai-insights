@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   AX_CATEGORIES, AX_STATUSES, AX_MAX_ENTRIES_PER_REPORT, AX_MAX_BATCH_IDS,
-  AX_EVIDENCE_MAX, AX_IMPROVEMENT_MAX, AX_LOC_MAX, AX_RESOLUTION_MAX, AX_SINK_MAX_BYTES,
+  AX_EVIDENCE_MAX, AX_IMPROVEMENT_MAX, AX_LOC_MAX, AX_RESOLUTION_MAX,
+  AX_RESOLVED_BY_MAX, AX_SINK_MAX_BYTES,
   AxFeedbackEntryInputSchema, AxStatusUpdateInputSchema,
   AxFeedbackEntrySchema, AxFeedbackFileSchema,
 } from '../../src/schema/ax-feedback.js';
@@ -57,8 +58,16 @@ describe('AxStatusUpdateInputSchema', () => {
     expect(AxStatusUpdateInputSchema.safeParse({ status: 'resolved', resolution: 'a'.repeat(AX_RESOLUTION_MAX) }).success).toBe(true);
     expect(AxStatusUpdateInputSchema.safeParse({ status: 'resolved', resolution: 'a'.repeat(AX_RESOLUTION_MAX + 1) }).success).toBe(false);
   });
+  it('restricts resolved_by to a slug of bounded length', () => {
+    const ok = (v: string) => AxStatusUpdateInputSchema.safeParse({ status: 'resolved', resolved_by: v }).success;
+    expect(ok('2026-12-17-some-plan')).toBe(true);
+    expect(ok('docs/plans/x')).toBe(false);
+    expect(ok('')).toBe(false);
+    expect(ok('a'.repeat(AX_RESOLVED_BY_MAX))).toBe(true);
+    expect(ok('a'.repeat(AX_RESOLVED_BY_MAX + 1))).toBe(false);
+  });
   it('exposes no content-edit fields', () => {
-    expect(Object.keys(AxStatusUpdateInputSchema.shape).sort()).toEqual(['duplicate_of', 'resolution', 'status']);
+    expect(Object.keys(AxStatusUpdateInputSchema.shape).sort()).toEqual(['duplicate_of', 'resolution', 'resolved_by', 'status']);
     expect(AxStatusUpdateInputSchema.safeParse({ status: 'open', evidence: 'x' }).success).toBe(false);
   });
 });

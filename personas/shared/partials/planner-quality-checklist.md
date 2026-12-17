@@ -24,4 +24,6 @@ Before handing off, verify:
 - [ ] Every before/after diff oracle in Acceptance Criteria has its own early, dependency-free capture step, ordered before any step that mutates what it snapshots, with its recorded storage location named in the plan.
 {{#if has_mcp}}
 - [ ] Every cited insight that shipping this plan would leave making a claim the codebase no longer supports appears in `Knowledge Base Reconciliation`, with the {{agent_ledger_knowledge_curator}} named as executor.
+- [ ] In AX Remediation mode: every addressed or stale entry appears in `AX Reconciliation` with the first three columns in contract order, and `Human Actions` carries the Curator reconciliation row.
+- [ ] Outside AX Remediation mode: the plan contains no `AX Reconciliation` section.
 {{/if}}

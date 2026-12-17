@@ -10,7 +10,14 @@ standalone personas append to a transient sink file, and Synthesis summarises th
 - Build: New `ax-fields` and `ax-rendered` checks validate the AX Feedback wiring.
 - Ledger AX Curator: New persona that imports the AX sink, retires duplicates, audits and
   reconciles entries.
+- Planner: New AX Remediation mode plans fixes for open AX entries and names them for the Ledger
+  AX Curator.
+- Ledger AX Curator: Reconciliation ignores trailing columns, looks entries up by id and records
+  the closing plan in `resolved_by`; the duplicate count breaks survivor ties.
+- Ledger AX Curator: Duplicate retirement now uses duplicate count as the final tie-break.
 - Build: Only the Ledger AX Curator may hold the AX lifecycle tools; other personas fail the build.
+- Build: The AX reconciliation contract must render in both the Ledger AX Curator and the Planner;
+  the AX branch check now triggers on the exact `## AX Feedback` heading only.
 
 ## v3.42.0 - Friction Reporting Rework in AX Feedback
 

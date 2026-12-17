@@ -2573,16 +2573,22 @@ An empty `entries` array stores a no-friction report. No project file (`project-
 ### X.2: AX feedback read and lifecycle
 
 ```
-ledger_list_ax_feedback(scope?, status?, ...resolution args)
+ledger_list_ax_feedback(scope?, status?, view?, category?, severity?, agent?, entry_ids?, resolved_by?, limit?, offset?, ...resolution args)
   resolveAxTarget() → readAxFeedbackFile() (lock-free); resolveAxProject() only for scope 'project'
+  groupDuplicates() on the whole unfiltered file → recurrence per survivor id (before any filter)
   scope 'project' → keep reports whose project equals the resolved slug (error if none resolvable)
-  status filter   → keep matching entries; reports left without entries are dropped
-  → aggregates (by_category, by_severity, by_status, by_agent, reports_without_friction) + reports
+  agent / status / category / severity / entry_ids / resolved_by filters (AND across, OR within);
+    reports left without entries are dropped
+  → aggregates over the filtered set (by_category, by_severity, by_status, by_agent, reports_without_friction)
+  → entries mapped to copies with duplicate_count / duplicate_ids / distinct_agents (store never mutated)
+  view 'entries' → flat entries array in store order; default view → reports
+  limit/offset page reports or entries after the aggregates → returned, next_offset (null on last page)
+  cwd_path given → read-only sink probe → sink { pending, set_aside, root }; probe failure → sink: null + sink_error
 
-ledger_update_ax_feedback(entry_ids[1-50], status, resolution?, duplicate_of?)
-  resolution with status 'open' → error; duplicate_of with a status other than 'dismissed' → error
-  updateAxEntryStatus() under the lock: set status; resolved/dismissed stamp resolved_at (+ resolution);
-  open clears both → { updated, not_found, duplicate_pointers_repointed }
+ledger_update_ax_feedback(entry_ids[1-50], status, resolution?, resolved_by?, duplicate_of?)
+  resolution or resolved_by with status 'open' → error; duplicate_of with a status other than 'dismissed' → error
+  updateAxEntryStatus() under the lock: set status; resolved/dismissed stamp resolved_at (+ resolution, resolved_by when given, removed otherwise);
+  open clears all three → { updated, not_found, duplicate_pointers_repointed }
   duplicate_of is forwarded to updateAxEntryStatus (dismissed only), validated before any mutation (survivor exists, is not in the id list, has no duplicate_of itself; else throws,
   nothing written); dependants of just-retired ids are re-pointed to the new survivor (one-hop invariant) and counted as
   pointersRepointed; open/resolved clear duplicate_of, plain dismissed keeps it; duplicate ids are tolerated

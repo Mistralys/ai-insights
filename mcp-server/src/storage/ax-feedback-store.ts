@@ -125,6 +125,50 @@ export async function readAxFeedbackFile(
   return readUnlocked(storePath, repoName);
 }
 
+/** Recurrence of one surviving entry: the entries retired as its duplicates. */
+export interface AxDuplicateGroup {
+  duplicate_ids: string[];
+  distinct_agents: number;
+}
+
+/**
+ * Group duplicates by survivor. Pure: reads `duplicate_of` pointers and builds a
+ * map from each survivor id to the ids pointing at it and the number of distinct
+ * agents across the survivor's own report and its duplicates' reports.
+ *
+ * Relies on the one-hop invariant kept by {@link updateAxEntryStatus}: pointers
+ * are re-pointed when a survivor is retired, so `duplicate_ids` is the full group
+ * minus the survivor. Only `dismissed` entries carry pointers. Ids nobody points
+ * at have no map entry.
+ */
+export function groupDuplicates(reports: AxFeedbackReport[]): Map<string, AxDuplicateGroup> {
+  const agentById = new Map<string, string>();
+  for (const report of reports) {
+    for (const entry of report.entries) agentById.set(entry.id, report.agent);
+  }
+
+  const groups = new Map<string, { ids: string[]; agents: Set<string> }>();
+  for (const report of reports) {
+    for (const entry of report.entries) {
+      if (!entry.duplicate_of) continue;
+      let group = groups.get(entry.duplicate_of);
+      if (!group) {
+        const survivorAgent = agentById.get(entry.duplicate_of);
+        group = { ids: [], agents: new Set(survivorAgent !== undefined ? [survivorAgent] : []) };
+        groups.set(entry.duplicate_of, group);
+      }
+      group.ids.push(entry.id);
+      group.agents.add(report.agent);
+    }
+  }
+
+  const result = new Map<string, AxDuplicateGroup>();
+  for (const [survivorId, g] of groups) {
+    result.set(survivorId, { duplicate_ids: g.ids, distinct_agents: Math.max(1, g.agents.size) });
+  }
+  return result;
+}
+
 /** Session metadata and entries for {@link appendAxReport}. */
 export interface AxReportInput {
   agent: string;
@@ -188,7 +232,8 @@ export interface AxBatchResult {
 
 /**
  * Sets the status of entries by id. `resolved`/`dismissed` stamp `resolved_at`
- * (and store `resolution` when given); `open` clears both.
+ * (and store `resolution` and `resolved_by` when given, removing them
+ * otherwise); `open` clears all three.
  *
  * `duplicate_of` (status `dismissed` only) retires the entries onto a surviving
  * entry. The survivor is validated before anything is mutated: it must exist,
@@ -237,11 +282,14 @@ export async function updateAxEntryStatus(
         if (update.status === 'open') {
           delete entry.resolution;
           delete entry.resolved_at;
+          delete entry.resolved_by;
           delete entry.duplicate_of;
         } else {
           entry.resolved_at = stamp;
           if (update.resolution !== undefined) entry.resolution = update.resolution;
           else delete entry.resolution;
+          if (update.resolved_by !== undefined) entry.resolved_by = update.resolved_by;
+          else delete entry.resolved_by;
           if (update.status === 'resolved') delete entry.duplicate_of;
         }
         if (survivorId !== undefined) entry.duplicate_of = survivorId;

@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { validateAxFields, validateAxFieldsInDirs, checkRenderedAxBranches, SINK_MARKER } from '../lib/ax-validation.js';
+import { validateAxFields, validateAxFieldsInDirs, checkRenderedAxBranches, SINK_MARKER, AX_RECONCILIATION_CONTRACT, AX_CONTRACT_RENDERERS, AX_HEADING_RE } from '../lib/ax-validation.js';
 
 const INC = 'Body\n\n{{> ax-feedback}}\n';
 const LEDGER_YAML = 'role: Developer\nax_agent: Developer\nax_ledger: true\nmcp_tools:\n  - tool: ledger_add_ax_feedback\n    purpose: "x"\n';
@@ -112,6 +112,7 @@ describe('checkRenderedAxBranches', () => {
 
   describe('with the owner persona', () => {
     let ownerYaml;
+    const C = ' Entry ID | Outcome | Change';
     beforeAll(() => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ax-owner-'));
       ownerYaml = path.join(dir, 'ledger-ax-curator.yaml');
@@ -119,10 +120,10 @@ describe('checkRenderedAxBranches', () => {
     });
 
     it('passes when the owner renders all three tools', () =>
-      expect(checkRenderedAxBranches([res(ownerYaml, LEDGER_TEXT + ' ' + LIFECYCLE.join(' '))])).toEqual([]));
+      expect(checkRenderedAxBranches([res(ownerYaml, LEDGER_TEXT + C + ' ' + LIFECYCLE.join(' '))])).toEqual([]));
 
     it.each(LIFECYCLE)('flags the owner missing %s', (tool) => {
-      const text = LEDGER_TEXT + ' ' + LIFECYCLE.filter(t => t !== tool).join(' ');
+      const text = LEDGER_TEXT + C + ' ' + LIFECYCLE.filter(t => t !== tool).join(' ');
       const errors = checkRenderedAxBranches([res(ownerYaml, text)]);
       expect(errors).toHaveLength(1);
       expect(errors[0]).toContain(`does not render ${tool}`);
@@ -130,12 +131,60 @@ describe('checkRenderedAxBranches', () => {
 
     it('still flags non-owners alongside the owner', () => {
       const errors = checkRenderedAxBranches([
-        res(ownerYaml, LEDGER_TEXT + ' ' + LIFECYCLE.join(' ')),
+        res(ownerYaml, LEDGER_TEXT + C + ' ' + LIFECYCLE.join(' ')),
         res(plainYaml, 'ledger_import_ax_feedback'),
       ]);
       expect(errors).toHaveLength(1);
       expect(errors[0]).toContain('s/p [t]');
     });
+  });
+
+  describe('reconciliation contract parity', () => {
+    let dir, curatorYaml, plannerYaml;
+    beforeAll(() => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ax-contract-'));
+      curatorYaml = path.join(dir, 'ledger-ax-curator.yaml');
+      plannerYaml = path.join(dir, '1-planner.yaml');
+      fs.writeFileSync(curatorYaml, LEDGER_YAML);
+      fs.writeFileSync(plannerYaml, LEDGER_YAML);
+    });
+    afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const TOOLS = LIFECYCLE.join(' ');
+
+    it('exports the contract constants', () => {
+      expect(AX_RECONCILIATION_CONTRACT).toBe('Entry ID | Outcome | Change');
+      expect(AX_CONTRACT_RENDERERS['1-planner']).toBe('| Entry ID | Outcome | Change |');
+    });
+    it('fails a listed slug missing the string', () => {
+      const errors = checkRenderedAxBranches([res(curatorYaml, 'plain ' + TOOLS)]);
+      expect(errors.join()).toContain('renders no AX reconciliation contract "Entry ID | Outcome | Change"');
+      expect(errors.join()).toContain('s/ledger-ax-curator [t]');
+    });
+    it('passes a listed slug carrying the string', () =>
+      expect(checkRenderedAxBranches([res(curatorYaml, 'Entry ID | Outcome | Change ' + TOOLS)])).toEqual([]));
+    it('fails 1-planner with the phrase only in prose', () =>
+      expect(checkRenderedAxBranches([res(plannerYaml, 'columns Entry ID | Outcome | Change in prose')]).join())
+        .toContain('renders no AX reconciliation contract "| Entry ID | Outcome | Change |"'));
+    it('passes 1-planner with the piped header', () =>
+      expect(checkRenderedAxBranches([res(plannerYaml, '| Entry ID | Outcome | Change |')])).toEqual([]));
+    it('accepts the bare phrase for ledger-ax-curator', () =>
+      expect(checkRenderedAxBranches([res(curatorYaml, 'x Entry ID | Outcome | Change ' + TOOLS)])).toEqual([]));
+    it('does not check an unlisted slug', () =>
+      expect(checkRenderedAxBranches([res(plainYaml, 'nothing')])).toEqual([]));
+  });
+
+  describe('exact heading trigger', () => {
+    it('exports a line-anchored regex', () => expect(AX_HEADING_RE.test('a\n## AX Feedback\nb')).toBe(true));
+    it('ignores headings that merely contain the phrase', () => {
+      const text = '## AX Feedback Ownership\n### AX Feedback\n## AX Feedback Summary\n';
+      expect(checkRenderedAxBranches([res(plainYaml, text)])).toEqual([]);
+    });
+    it('still fails an exact line without sink text', () =>
+      expect(checkRenderedAxBranches([res(plainYaml, 'x\n## AX Feedback\nnothing')]).join())
+        .toContain('renders no standalone sink text'));
+    it('enters on trailing spaces', () =>
+      expect(checkRenderedAxBranches([res(plainYaml, '## AX Feedback  \t\nnothing')]).join())
+        .toContain('renders no standalone sink text'));
   });
 
   it('exports the sink marker the standalone branch is detected by', () =>

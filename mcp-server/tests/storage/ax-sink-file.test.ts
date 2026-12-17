@@ -6,6 +6,7 @@ import {
   AX_SINK_RELATIVE_PATH,
   AX_SINK_SET_ASIDE_RELATIVE_PATH,
   claimAxSink,
+  probeAxSink,
   releaseAxSink,
 } from '../../src/storage/ax-sink-file.js';
 import { AX_SINK_MAX_BYTES } from '../../src/schema/ax-feedback.js';
@@ -115,5 +116,33 @@ describe('ax-sink-file', () => {
     await releaseAxSink(root);
     expect(await exists(aside)).toBe(false);
     await expect(releaseAxSink(root)).resolves.toBeUndefined();
+  });
+
+  describe('probeAxSink', () => {
+    it('reports neither file and echoes the probed root', async () => {
+      expect(await probeAxSink(root)).toEqual({ root, pending: false, set_aside: false });
+    });
+
+    it('reports a pending sink only', async () => {
+      await writeFile(sink, 'x\n');
+      expect(await probeAxSink(root)).toEqual({ root, pending: true, set_aside: false });
+    });
+
+    it('reports a set-aside only', async () => {
+      await writeFile(aside, 'x\n');
+      expect(await probeAxSink(root)).toEqual({ root, pending: false, set_aside: true });
+    });
+
+    it('reports both and leaves bytes and names unchanged', async () => {
+      await writeFile(sink, 'sink-bytes\n');
+      await writeFile(aside, 'aside-bytes\n');
+      expect(await probeAxSink(root)).toEqual({ root, pending: true, set_aside: true });
+      expect(await readFile(sink, 'utf8')).toBe('sink-bytes\n');
+      expect(await readFile(aside, 'utf8')).toBe('aside-bytes\n');
+    });
+
+    it('rejects a relative path', async () => {
+      await expect(probeAxSink('relative/dir')).rejects.toThrow(/absolute/);
+    });
   });
 });

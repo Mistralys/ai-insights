@@ -85,3 +85,28 @@ export async function releaseAxSink(repoRoot: string): Promise<void> {
     if (!isMissing(err)) throw err;
   }
 }
+
+/** Read-only state of the AX sink under a repository root. */
+export interface AxSinkStatus {
+  /** The directory that was probed (echoed so callers can detect a non-root path). */
+  root: string;
+  /** True when the sink file exists, i.e. lines are waiting for import. */
+  pending: boolean;
+  /** True when a set-aside from an interrupted import exists. */
+  set_aside: boolean;
+}
+
+/**
+ * Probe the AX sink without touching it. Uses the same path constants as
+ * {@link claimAxSink}, resolved under `repoRoot`. It only `lstat`s: it never
+ * reads, renames or claims a file. `root` echoes `repoRoot` so a caller can
+ * detect a subdirectory passed in place of the repository root.
+ *
+ * @throws {Error} When `repoRoot` is not an absolute, existing directory.
+ */
+export async function probeAxSink(repoRoot: string): Promise<AxSinkStatus> {
+  await assertRepoRoot(repoRoot);
+  const sinkStats = await lstatOrNull(join(repoRoot, AX_SINK_RELATIVE_PATH));
+  const asideStats = await lstatOrNull(join(repoRoot, AX_SINK_SET_ASIDE_RELATIVE_PATH));
+  return { root: repoRoot, pending: sinkStats !== null, set_aside: asideStats !== null };
+}
