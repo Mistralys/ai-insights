@@ -42,6 +42,7 @@ import { spawn } from 'child_process';
 import { isRawModeSupported } from '@mistralys/cli-menu';
 import { getClaudeCodeAgentsDir } from './publish-locations.js';
 import { isClaudeCliAvailable } from './lib/claude-cli.js';
+import { ensureClaudeMcpConfig } from './install-mcp-global.js';
 import {
   discoverAgents,
   buildLaunchEntries,
@@ -52,6 +53,22 @@ import {
 import { LaunchToggles, LAUNCH_TOGGLES } from './lib/launch-toggles.js';
 import { getOriginalCwd } from './lib/original-cwd.js';
 import { releaseStdinForChild } from './lib/stdin-handoff.js';
+
+/**
+ * `--mcp-config <file>` args for the claude spawn, or [] (with a warning) when
+ * the file cannot be ensured. The launcher still starts without the server then.
+ * @returns {string[]}
+ */
+function resolveMcpConfigArgs() {
+  try {
+    const res = ensureClaudeMcpConfig();
+    if (!res.skipped) return ['--mcp-config', res.path];
+    console.warn(`Warning: central_pm not loaded for this session: ${res.reason}.`);
+  } catch (err) {
+    console.warn(`Warning: central_pm not loaded for this session: ${err.message}`);
+  }
+  return [];
+}
 
 async function main() {
   const { filter, ownArgs, passthroughArgs: rawPassthrough } = parseLaunchArgs(process.argv.slice(2));
@@ -76,6 +93,11 @@ async function main() {
     process.exit(1);
     return;
   }
+
+  // central_pm reaches Claude Code through a dedicated --mcp-config file that
+  // sessions only read, so ~/.claude.json is never touched. The file is
+  // re-ensured on every launch, which keeps it correct after a workspace move.
+  const mcpArgs = resolveMcpConfigArgs();
 
   const entries = buildLaunchEntries(agents, LAUNCH_TOGGLES);
 
@@ -104,7 +126,7 @@ async function main() {
     releaseStdinForChild();
 
     await new Promise((resolve) => {
-      const child = spawn('claude', [...selected.claudeArgs, ...toggles.toClaudeArgs(), ...passthroughArgs], {
+      const child = spawn('claude', [...selected.claudeArgs, ...mcpArgs, ...toggles.toClaudeArgs(), ...passthroughArgs], {
         stdio: 'inherit',
         cwd: getOriginalCwd(),
       });

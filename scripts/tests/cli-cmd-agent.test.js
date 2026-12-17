@@ -86,3 +86,22 @@ describe('scripts/launch-agent.js spawn(\'claude\', ...) call', () => {
     expect(launchAgentSource).toMatch(/import\s*\{\s*getOriginalCwd\s*\}\s*from\s*['"]\.\/lib\/original-cwd\.js['"]/);
   });
 });
+
+describe('scripts/launch-agent.js --mcp-config wiring', () => {
+  const launchAgentSource = fs.readFileSync(path.join(__dirname, '..', 'launch-agent.js'), 'utf8');
+
+  it('ensures the dedicated Claude MCP config file via the shared installer module', () => {
+    expect(launchAgentSource).toMatch(/import\s*\{\s*ensureClaudeMcpConfig\s*\}\s*from\s*['"]\.\/install-mcp-global\.js['"]/);
+  });
+
+  it('passes the --mcp-config args to the spawn() call', () => {
+    expect(launchAgentSource).toContain("['--mcp-config', res.path]");
+    const spawnIndex = launchAgentSource.indexOf("spawn('claude'");
+    const spawnCall = launchAgentSource.slice(spawnIndex, launchAgentSource.indexOf(');', spawnIndex));
+    expect(spawnCall).toContain('...mcpArgs');
+  });
+
+  it('never registers central_pm through `claude mcp add`', () => {
+    expect(launchAgentSource).not.toMatch(/['"]mcp['"],\s*['"]add['"]/);
+  });
+});

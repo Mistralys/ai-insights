@@ -66,7 +66,7 @@ The menu also displays a live health status showing whether the MCP server dist 
 The first-time setup wizard handles this automatically. To re-register later:
 
 ```bash
-./menu.sh install-mcp              # register in VS Code + Claude Code
+./menu.sh install-mcp              # register for VS Code; Claude Code via the agent launcher
 ./menu.sh install-mcp --dry-run    # preview without writing
 ```
 

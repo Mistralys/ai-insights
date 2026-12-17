@@ -12,10 +12,17 @@
  *   writeShim(opts?)            — write shim file; throws if dist missing
  *   writeConfig(repoPath, opts?)— write config.json
  *   installCopilot(opts?)       — merge central_pm into ~/.copilot/mcp-config.json
- *   installClaudeCode(opts?)    — register via claude CLI (optional)
+ *   getClaudeMcpConfigPath(opts?) — path to the dedicated Claude Code MCP config file
+ *   ensureClaudeMcpConfig(opts?)  — write that file when missing or outdated
+ *   installClaudeCode(opts?)    — ensure the Claude Code MCP config file; retire the legacy user-scope entry
  *   uninstall(opts?)            — remove all registrations
  *   dryRun(opts?)               — print diff without writing
- *   install(opts?)              — run full install flow; returns { claudeCode: 'registered' | 'skipped' | 'failed' }
+ *   install(opts?)              — run full install flow; returns { claudeCode: 'configured' | 'failed' }
+ *
+ * Claude Code strategy: the server is NOT registered in ~/.claude.json (which Claude Code
+ * rewrites constantly and concurrent sessions can wipe). Instead a dedicated file,
+ * ~/.ai-insights/claude-mcp.json, is passed to every launcher-started session with
+ * `claude --mcp-config <file>` (see scripts/launch-agent.js). Claude Code only reads it.
  */
 
 import fs   from 'fs';
@@ -63,6 +70,7 @@ function _resolvePaths(overrides = {}) {
     shimBaseDir: base,
     shimPath:    path.join(base, 'bin', 'launch-server.js'),
     configPath:  path.join(base, 'config.json'),
+    claudeMcpConfigPath: path.join(base, 'claude-mcp.json'),
     mcpPath:     overrides.mcpPath ?? getCopilotMcpConfigPath(),
     legacyMcpPath: overrides.legacyMcpPath ?? _getLegacyVSCodeMcpPath(),
   };
@@ -125,27 +133,43 @@ function _buildShimContent() {
 // ─── Internal helpers ────────────────────────────────────────────────────────
 
 /**
- * Check Claude Code CLI availability and central_pm registration status.
- * Runs `claude mcp list` and looks for `central_pm` in the output. When registered,
- * also checks whether the registered command line still references the current
- * shim path — a mismatch (e.g. a leftover `tsx`-based entry) is reported as `stale`.
- * @param {{ shimBaseDir?: string }} [opts]
- * @returns {{ available: boolean, registered: boolean, stale: boolean }}
+ * True when a user-scope `central_pm` registration (made by earlier versions through
+ * `claude mcp add`) still exists in Claude Code's own config. It would clash by name
+ * with the entry from the dedicated --mcp-config file. Returns false when the CLI is absent.
+ * @returns {boolean}
  */
-function _checkClaudeCodeStatus(opts = {}) {
-  if (!isClaudeCliAvailable()) {
-    return { available: false, registered: false, stale: false };
-  }
+function _hasLegacyClaudeRegistration() {
+  if (!isClaudeCliAvailable()) return false;
   const result = spawnSync('claude', ['mcp', 'list'], { encoding: 'utf8', shell: false });
-  const stdout = result.stdout ?? '';
-  const line   = stdout.split('\n').find((l) => l.trim().startsWith('central_pm:')) ?? '';
-  const registered = result.status === 0 && line !== '';
-  if (!registered) {
-    return { available: true, registered: false, stale: false };
+  if (result.status !== 0) return false;
+  return (result.stdout ?? '').split('\n').some((l) => l.trim().startsWith('central_pm:'));
+}
+
+/**
+ * Build the content of the dedicated Claude Code MCP config file.
+ * @param {string} shimPath
+ * @returns {string}
+ */
+function _buildClaudeMcpConfig(shimPath) {
+  return JSON.stringify({
+    mcpServers: {
+      central_pm: { type: 'stdio', command: 'node', args: [shimPath] },
+    },
+  }, null, 2) + '\n';
+}
+
+/**
+ * True when the dedicated Claude Code config file exists with the expected content.
+ * @param {{ shimBaseDir?: string }} [opts]
+ * @returns {boolean}
+ */
+function _claudeMcpConfigCurrent(opts = {}) {
+  const { claudeMcpConfigPath, shimPath } = _resolvePaths(opts);
+  try {
+    return fs.readFileSync(claudeMcpConfigPath, 'utf8') === _buildClaudeMcpConfig(shimPath);
+  } catch {
+    return false;
   }
-  const { shimPath } = _resolvePaths(opts);
-  const stale = !line.includes(shimPath);
-  return { available: true, registered: true, stale };
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -262,61 +286,78 @@ export function installCopilot(opts = {}) {
 }
 
 /**
- * Register central_pm via the claude CLI (optional — skipped if claude not found).
- * A registration whose command line no longer matches the current shim path
- * (e.g. a leftover `tsx`-based entry from before a workspace move) is treated as
- * stale: it is removed and re-added rather than left in place.
+ * Path to the dedicated Claude Code MCP config file (passed via `--mcp-config`).
+ * @param {{ shimBaseDir?: string }} [opts]
+ * @returns {string}
+ */
+export function getClaudeMcpConfigPath(opts = {}) {
+  return _resolvePaths(opts).claudeMcpConfigPath;
+}
+
+/**
+ * Make sure the dedicated Claude Code MCP config file exists and points at the current shim.
+ * Write-if-changed, via a temp file and rename so a concurrent reader never sees a partial file.
+ * Does nothing (`skipped`) when the shim has not been installed yet, since the server could not start.
+ * @param {{ shimBaseDir?: string }} [opts]
+ * @returns {{ path: string, changed: boolean } | { skipped: true, reason: string, path: string }}
+ */
+export function ensureClaudeMcpConfig(opts = {}) {
+  const { claudeMcpConfigPath, shimPath } = _resolvePaths(opts);
+  if (!fs.existsSync(shimPath)) {
+    return { skipped: true, reason: 'MCP shim not installed (run install-mcp)', path: claudeMcpConfigPath };
+  }
+  if (_claudeMcpConfigCurrent(opts)) {
+    return { path: claudeMcpConfigPath, changed: false };
+  }
+  fs.mkdirSync(path.dirname(claudeMcpConfigPath), { recursive: true });
+  const tmp = `${claudeMcpConfigPath}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, _buildClaudeMcpConfig(shimPath), 'utf8');
+    fs.renameSync(tmp, claudeMcpConfigPath);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
+  return { path: claudeMcpConfigPath, changed: true };
+}
+
+/**
+ * Configure Claude Code for central_pm without touching ~/.claude.json's server list:
+ * write the dedicated --mcp-config file, then retire any legacy user-scope registration
+ * made by earlier versions (best-effort; it would clash by name with the file's entry).
  * @param {{ dryRun?: boolean, shimBaseDir?: string }} [opts]
- * @returns {{ skipped?: boolean, alreadyRegistered?: boolean, repaired?: boolean, reason?: string, command?: string, status?: number }}
+ * @returns {{ path: string, changed?: boolean, content?: string, legacyRemoved?: boolean, legacyRemoveFailed?: boolean, error?: string }}
  */
 export function installClaudeCode(opts = {}) {
-  const { shimPath } = _resolvePaths(opts);
-  const dryRun = Boolean(opts.dryRun);
+  const { claudeMcpConfigPath, shimPath } = _resolvePaths(opts);
 
-  if (dryRun) {
+  if (opts.dryRun) {
     return {
-      command: `claude mcp add --scope user --transport stdio central_pm -- node ${shimPath}`,
+      path: claudeMcpConfigPath,
+      changed: !_claudeMcpConfigCurrent(opts),
+      content: _buildClaudeMcpConfig(shimPath),
     };
   }
 
-  const ccStatus = _checkClaudeCodeStatus(opts);
-  if (!ccStatus.available) {
-    return { skipped: true, reason: 'claude CLI not found' };
+  let written;
+  try {
+    written = ensureClaudeMcpConfig(opts);
+  } catch (err) {
+    return { path: claudeMcpConfigPath, error: err.message };
   }
-  if (ccStatus.registered && !ccStatus.stale) {
-    return { alreadyRegistered: true };
+  if (written.skipped) {
+    return { path: claudeMcpConfigPath, error: written.reason };
   }
-  if (ccStatus.registered && ccStatus.stale) {
-    spawnSync('claude', ['mcp', 'remove', 'central_pm', '--scope', 'user'], {
+
+  const result = { path: written.path, changed: written.changed };
+  if (_hasLegacyClaudeRegistration()) {
+    const removal = spawnSync('claude', ['mcp', 'remove', 'central_pm', '--scope', 'user'], {
       encoding: 'utf8', shell: false,
     });
+    if (removal.status === 0) result.legacyRemoved = true;
+    else result.legacyRemoveFailed = true;
   }
-
-  const result = spawnSync(
-    'claude',
-    ['mcp', 'add', '--scope', 'user', '--transport', 'stdio', 'central_pm', '--', 'node', shimPath],
-    { encoding: 'utf8', shell: false }
-  );
-  const status = result.status ?? 1;
-
-  // Exit 0 from `add` is not proof: confirm the entry is actually readable back.
-  let verified = false;
-  let verifyOutput = '';
-  if (status === 0) {
-    const check = spawnSync('claude', ['mcp', 'get', 'central_pm'], { encoding: 'utf8', shell: false });
-    verified = check.status === 0;
-    verifyOutput = `${check.stdout ?? ''}${check.stderr ?? ''}`.trim();
-  }
-
-  return {
-    status,
-    stdout: result.stdout,
-    stderr: result.stderr,
-    ...(result.error ? { error: result.error.message } : {}),
-    verified,
-    ...(verified ? {} : { verifyOutput }),
-    ...(ccStatus.stale ? { repaired: true } : {}),
-  };
+  return result;
 }
 
 /**
@@ -347,7 +388,7 @@ function _removeServerEntry(file, key) {
  * @param {{ shimBaseDir?: string, mcpPath?: string, legacyMcpPath?: string }} [opts]
  */
 export function uninstall(opts = {}) {
-  const { mcpPath, legacyMcpPath, shimPath, configPath } = _resolvePaths(opts);
+  const { mcpPath, legacyMcpPath, shimPath, configPath, claudeMcpConfigPath } = _resolvePaths(opts);
 
   _removeServerEntry(mcpPath, 'mcpServers');
   _removeServerEntry(legacyMcpPath, 'servers');
@@ -362,6 +403,7 @@ export function uninstall(opts = {}) {
   // Remove shim and config files
   if (fs.existsSync(shimPath))   fs.rmSync(shimPath,   { force: true });
   if (fs.existsSync(configPath)) fs.rmSync(configPath, { force: true });
+  fs.rmSync(claudeMcpConfigPath, { force: true });
 }
 
 /**
@@ -397,9 +439,13 @@ export function dryRun(opts = {}) {
 
   // Claude Code
   const ccResult = installClaudeCode({ ...opts, dryRun: true });
-  logFn(`  [\u2139\ufe0f  Claude Code]`);
-  logFn(`  ${ccResult.command}`);
-  logFn('');
+  if (ccResult.changed) {
+    logFn(`  [\u2139\ufe0f  Claude Code: ${ccResult.path}]  (loaded via claude --mcp-config)`);
+    logFn(ccResult.content);
+  } else {
+    logFn(`  [\u2713 Claude Code: ${ccResult.path}] already configured \u2014 no change`);
+    logFn('');
+  }
 }
 
 /**
@@ -426,8 +472,7 @@ export function install(opts = {}) {
       const existing = JSON.parse(fs.readFileSync(configPath, 'utf8'));
       if (existing.repoPath === WORKSPACE_ROOT) {
         const copilotResult  = installCopilot({ ...opts, dryRun: true });
-        const ccStatus  = _checkClaudeCodeStatus(opts);
-        const ccSettled = !ccStatus.available || (ccStatus.registered && !ccStatus.stale);
+        const ccSettled = _claudeMcpConfigCurrent(opts) && !_hasLegacyClaudeRegistration();
         if (!copilotResult.changed && ccSettled) {
           logFn('  \u2713 Global MCP already registered (no change)');
           return;
@@ -452,40 +497,26 @@ export function install(opts = {}) {
     logFn(`  \u2713 Copilot mcp-config.json already configured`);
   }
 
-  // Claude Code (optional)
+  // Claude Code: dedicated --mcp-config file (never ~/.claude.json)
   const errFn = opts.error ?? console.error;
   const ccResult = installClaudeCode(opts);
-  let claudeCode = 'registered';
-  if (ccResult.skipped) {
-    claudeCode = 'skipped';
-    errFn(
-      `  \u2717 Claude Code registration SKIPPED: ${ccResult.reason}.\n` +
-      `    This process could not find \`claude\` on PATH (PATH=${process.env.PATH ?? process.env.Path ?? ''}).\n` +
-      `    Register manually: claude mcp add --scope user --transport stdio central_pm -- node ${shimPath}`
-    );
-  } else if (ccResult.alreadyRegistered) {
-    logFn(`  \u2713 Claude Code already registered`);
-  } else if (ccResult.status === 0 && ccResult.verified && ccResult.repaired) {
-    logFn(`  \u2713 Claude Code registration repaired (was pointing at a stale command)`);
-  } else if (ccResult.status === 0 && ccResult.verified) {
-    logFn(`  \u2713 Claude Code registered`);
-  } else if (ccResult.status === 0) {
+  let claudeCode = 'configured';
+  if (ccResult.error) {
     claudeCode = 'failed';
-    errFn(
-      `  \u2717 Claude Code registration NOT VERIFIED: \`claude mcp add\` exited 0 but ` +
-      `\`claude mcp get central_pm\` did not find the entry.\n` +
-      `    ${ccResult.verifyOutput || '(no output)'}`
-    );
-  } else if (ccResult.command) {
-    // dry run branch — should not happen here
+    errFn(`  \u2717 Claude Code MCP config FAILED \u2192 ${ccResult.path}\n    ${ccResult.error}`);
   } else {
-    claudeCode = 'failed';
-    const detail = [ccResult.error, ccResult.stderr, ccResult.stdout]
-      .map((s) => (s ?? '').trim()).filter(Boolean).join('\n    ');
-    errFn(
-      `  \u2717 Claude Code registration FAILED (exit ${ccResult.status})` +
-      (detail ? `:\n    ${detail}` : '')
-    );
+    logFn(ccResult.changed
+      ? `  \u2713 Claude Code MCP config written \u2192 ${ccResult.path}`
+      : `  \u2713 Claude Code MCP config already current`);
+    if (ccResult.legacyRemoved) {
+      logFn('  \u2713 Removed legacy user-scope central_pm registration from Claude Code');
+    } else if (ccResult.legacyRemoveFailed) {
+      errFn(
+        '  \u2717 A legacy user-scope central_pm registration remains and may clash by name.\n' +
+        '    Remove it manually: claude mcp remove central_pm --scope user'
+      );
+    }
+    logFn('  \u2139 Launcher sessions (ai-insights agent) load it via --mcp-config; bare `claude` does not.');
   }
   return { claudeCode };
 }

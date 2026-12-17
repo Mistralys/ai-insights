@@ -1,5 +1,17 @@
 # AI Insights Changelog
 
+## v2.19.0 - **WIP; UNRELEASED**
+> root only
+
+**Claude Code now loads the Ledger server from its own config file.** `ai-insights agent` passes
+`--mcp-config` to every session, so the server no longer depends on `~/.claude.json`, which Claude
+Code rewrites and concurrent sessions can wipe. Other MCP servers you have configured are untouched.
+
+- Tooling: `install-mcp` writes `~/.ai-insights/claude-mcp.json` instead of running `claude mcp add`.
+- Tooling: The agent launcher re-ensures that file on every launch and passes it via `--mcp-config`.
+- Tooling: `install-mcp` removes a legacy user-scope `central_pm` entry, which would clash by name.
+- Tooling: Claude Code sessions not started by the launcher no longer see the server.
+
 ## v2.18.0 - Project-Scoped Skills and Unified Publishing
 > personas v3.42.0
 

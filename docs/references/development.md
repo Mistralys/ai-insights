@@ -104,7 +104,7 @@ Each job fails independently. Every Node.js job reads its version from the root 
 | `node scripts/package-personas.js` | `./menu.sh package-personas` | Package standalone personas into distributable ZIPs |
 | `node scripts/bundle-docs.js` | `./menu.sh bundle-docs` | Compile project docs into bundles (e.g. for NotebookLM) |
 | `node scripts/cli.js doctor` | `./menu.sh doctor` | Run all health checks; exits 1 on any failure |
-| `node scripts/cli.js install-mcp` | `./menu.sh install-mcp` | Register `central_pm` in `~/.copilot/mcp-config.json` (Copilot CLI + VS Code) via stable shim |
+| `node scripts/cli.js install-mcp` | `./menu.sh install-mcp` | Register `central_pm` in `~/.copilot/mcp-config.json` (Copilot CLI + VS Code) via stable shim; write `~/.ai-insights/claude-mcp.json` for Claude Code (loaded by `ai-insights agent` via `--mcp-config`) |
 | `node scripts/run-gui.js` | `./menu.sh gui` | Launch the MCP server GUI dashboard |
 | `node scripts/preflight-orchestrator.js` | `./menu.sh preflight` | Pre-flight readiness checks (venv, `.env`, dist, conflicts) |
 | `node scripts/run-orchestrator.js` | `./menu.sh orchestrator` | Launch the orchestrator (rebuilds MCP server if stale) |
