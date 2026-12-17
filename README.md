@@ -26,12 +26,18 @@ The following persona suites are available:
 
 Reusable AI agent workflows that can be invoked directly from VS Code (via GitHub Copilot) or Claude Code. Skills delegate to a named persona at runtime — for example, the `insights-audit-persona` skill launches the Persona Curator in Audit mode to evaluate a persona against the Persona Design Guide.
 
-Source files live in `skills/`. Build output goes to `dist/vscode-skills/` and `dist/claude-skills/` (gitignored). To build and deploy:
+Source files live in `skills/`. Each skill declares a publish scope in its `skills/meta/{slug}.yaml`:
+
+- **`local`** (the default): published into this repository's `.github/skills/` (VS Code / GitHub Copilot) and `.claude/skills/` (Claude Code). This output is tracked, so a fresh clone has these skills immediately. It is generated: edit `skills/`, never the published copies.
+- **`global`**: published to `~/.copilot/skills/` and `~/.claude/skills/` for use in any repository. `insights-pr-review` is the global skill; all other skills are local.
+
+Build output goes to `dist/vscode-skills/` and `dist/claude-skills/` (gitignored). To build and deploy:
 
 ```bash
 node scripts/build-skills.js           # compile to dist/
 node scripts/build-skills.js --check   # verify only (no files written)
-node scripts/publish-skills.js         # deploy to ~/.copilot/skills/ and ~/.claude/skills/
+node scripts/publish-skills.js         # deploy by scope (--scope local|global|all): local -> .github/skills/ + .claude/skills/, global -> ~/.copilot/skills/ + ~/.claude/skills/
+node scripts/publish-skills.js --check # verify the tracked local output is current (read-only)
 ```
 
 → [skills/README.md](skills/README.md) — adding skills, metadata fields, output layout, and runtime dependencies
@@ -70,7 +76,7 @@ Everything runs through a single interactive menu:
 menu.cmd           # Windows
 ```
 
-On **first launch**, the menu walks you through setup automatically — installing dependencies, building the MCP server, syncing personas to your IDE, and registering everything globally. No manual steps required.
+On **first launch**, the menu walks you through setup automatically — installing dependencies, building the MCP server, syncing personas to your IDE, and registering everything globally. Later, the `p` action (`sync-personas`) publishes personas and skills on demand via a checkbox selector. No manual steps required.
 
 After that, the menu monitors your workspace for stale builds and configuration drift. Just open it — it keeps itself current.
 

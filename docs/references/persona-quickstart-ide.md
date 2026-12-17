@@ -106,7 +106,7 @@ The Persona Curator will:
 After the Persona Curator creates the source files, build and deploy:
 
 ```bash
-./menu.sh sync-personas
+./menu.sh sync-personas --parts personas
 ```
 
 This compiles the persona and deploys it to your IDE's prompts directory. The new persona is immediately available for use.
@@ -117,7 +117,7 @@ Use the new persona in real work. When you notice areas for improvement, return 
 
 > The Travel Research Analyst persona doesn't consider visa requirements. Can you add that to the constraints and workflow?
 
-The Persona Curator modifies the source files, and you rebuild with `./menu.sh sync-personas`.
+The Persona Curator modifies the source files, and you rebuild with `./menu.sh sync-personas --parts personas`.
 
 ---
 

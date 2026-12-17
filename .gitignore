@@ -46,8 +46,12 @@
 /dist/*.zip
 /dist/vscode-skills/
 /dist/claude-skills/
-/node_modules/
+node_modules/
+.ai-insights-workspace.json
 .claude/agent-memory/
 .vscode/settings.json
 /.context.incoming/
 /.context.previous/
+
+# Per-checkout CLI state (remembered publish selection)
+/.cli-state.json

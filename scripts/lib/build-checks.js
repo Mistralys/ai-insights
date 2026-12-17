@@ -1,9 +1,10 @@
 /**
  * scripts/lib/build-checks.js
  *
- * Generic check-runner for scripts/build-personas.js — runs an ordered list
- * of check descriptors, reports their results under a consistent
- * [ERROR]/[WARN] prefix, and resolves a single exit code from the outcome.
+ * Generic check-runner for scripts/build-personas.js and scripts/build-skills.js
+ * (skill catalog checks) — runs an ordered list of check descriptors, reports
+ * their results under a consistent [ERROR]/[WARN] prefix, and resolves a single
+ * exit code from the outcome.
  *
  * This replaces the five scattered `process.exit` calls that used to live
  * inline in build-personas.js: previously, any one failing check (or the

@@ -1,0 +1,8 @@
+name: insights-changelog-archive
+description: "Archive older releases from the workspace changelogs into docs/changelog-history/ by delegating to the Changelog Curator in Archive mode. Use when: a changelog has grown long, archiving old releases, trimming changelog.md, moving older versions into the changelog history."
+argument_hint: "[changelog files to archive; default: all four]"
+scope: local
+context: fork
+agent: changelog-curator
+changelog: |
+  1.0.0 (2026-11-23): Converted from .github/prompts/changelog-archive.prompt.md

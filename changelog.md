@@ -1,5 +1,24 @@
 # AI Insights Changelog
 
+## v2.18.0 - Project-Scoped Skills and Unified Publishing
+> personas v3.42.0
+
+**Skills now declare a local or global scope, and local skills publish into this repository.**
+The persona sync command now publishes personas and skills through one selector, and the changelog
+and release-check prompts are now built skills. Agents also report automatable workarounds in
+their friction feedback.
+
+- Scripts: Skills declare a local or global scope; local skills publish into this repository.
+- Scripts: Only the PR review skill is global; all other skills are local.
+- Scripts: Release-check and the changelog prompts are built skills.
+- Scripts: Release-check is branch-aware: a release check on main, a pre-merge check elsewhere.
+- CLI: sync-personas publishes personas and skills via a remembered part selector.
+- CLI: sync-personas needs --parts outside a terminal; --parts personas is the old behaviour.
+- CLI: clean-agents selects locations with a checkbox prompt.
+- CLI: Menu gained built-in help, per-command help and proper exit codes on errors.
+- Personas: AX Feedback now asks agents to report workarounds a script could automate.
+- Hooks: Fixed the commit guard failing with GitHub Desktop on Linux.
+
 ## v2.17.0 - Pipeline Stage Correction and Node 26 (Breaking-XS)
 > mcp v2.14.0 · orchestrator v1.6.0 · personas v3.41.0
 

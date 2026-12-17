@@ -1,12 +1,22 @@
 # Personas Changelog
 
-## v3.42.0 - **WIP; UNRELEASED**
+## v3.43.0 - **WIP; UNRELEASED**
 
 - Planner: Audit fixes — milestone and synthesis sections leave Operating Modes.
 - Planner: Rework handoff.
 - Planner: Reduction pass on Core Rules — restated rules merged or removed.
 - Persona Curator: Reduce mode names its trigger first and does not run on size alone.
 - Design Guide v3.12: A reduction pass names its trigger before it cuts.
+
+## v3.42.0 - Friction Reporting Rework in AX Feedback
+
+**Agents now report workarounds that a script could automate.** The AX Feedback section lists the
+friction categories and severity levels a report may use, and appears once per persona instead of
+once per mode workflow.
+
+- Shared: AX Feedback now asks agents to report workarounds a script could automate.
+- Shared: AX Feedback now lists the friction categories and severity levels a report may use.
+- Shared: AX Feedback appears once per persona instead of once per mode workflow.
 
 ## v3.41.0 - Milestone Planning and Pipeline Stage Repair
 

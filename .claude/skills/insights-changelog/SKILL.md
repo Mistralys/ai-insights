@@ -1,7 +1,12 @@
 ---
-agent: Changelog Curator v1.5.0
-description: Generate changelog entries for all changes since the last Git tag.
+name: insights-changelog
+description: "Generate changelog entries for all changes since the last Git tag, module changelogs first and then the root changelog, by delegating to the Changelog Curator. Use when: preparing a release, writing changelog entries, finalizing the WIP changelog entry, summarizing changes since the last tag."
+context: fork
+agent: changelog-curator
 ---
+<!-- Generated from skills/src/insights-changelog.md by scripts/build-skills.js. Edit the source, then run: node scripts/cli.js publish-skills -->
+
+# Changelog Entries
 
 Generate changelog entries for all changes since the last git tag. Update each module changelog (`mcp-server/changelog.md`, `orchestrator/changelog.md`, `personas/changelog.md`) first, then add a new version entry in the root `changelog.md` summarizing the module changes. Follow the house style and the changelog convention documented in AGENTS.md.
 
@@ -9,13 +14,13 @@ Generate changelog entries for all changes since the last git tag. Update each m
 
 The project uses **unscoped version tags** (e.g. `1.13.0`) for its releases. Determine the last tagged version by running `git tag --sort=-v:refname | head -1`, then review the commit history from that tag to HEAD (`git log <tag>..HEAD --oneline`) to collect all changes. Focus on user- and developer-visible changes; omit CI-only, formatting-only, or trivial commits.
 
-## Consolidate Interim Versions
+## WIP Changelog Handling
 
-Agents working on the codebase often append new version headings to module changelogs as they make changes. When generating a release changelog, **consolidate all interim version entries** added after the last Git tag into a single new version that represents the next logical SemVer bump. Do not preserve the intermediate version numbers — merge their bullets into one cohesive entry per module.
+Follow the Changelog Curator's WIP handling (Changelog Rule 9, shared in `personas/shared/partials/wip-changelog-version.md`): a changelog carries at most one `**WIP; UNRELEASED**` entry, and its version is never replaced by consolidating headings. Do not merge or renumber interim version headings by hand. Instead, for each module changelog, Generate the WIP entry so it is up to date with the changes since the last tag, then Rewrite it to finalize it for release. Finalize the module changelogs before the root changelog.
 
 ## Submodule Version Baseline
 
-Each root changelog entry lists the submodule versions released alongside it (e.g. `> mcp v2.0.0 · orchestrator v1.0.0 · personas v3.22.0`). A submodule that is not listed had no changes in that release. Use the submodule versions from the **last tagged root release** as the baseline for each module — any version headings added to a module changelog after its baseline version are interim entries that must be consolidated into the next logical SemVer bump for that module. If a module has zero commits since its baseline, skip its changelog update and omit it from the root blockquote.
+Each root changelog entry lists the submodule versions released alongside it (e.g. `> mcp v2.0.0 · orchestrator v1.0.0 · personas v3.22.0`). A submodule that is not listed had no changes in that release. Use the submodule versions from the **last tagged root release** as the baseline for each module; the Curator's WIP handling decides each module's next version. If a module has zero commits since its baseline, skip its changelog update and omit it from the root blockquote.
 
 ## SemVer Bump Rules
 

@@ -2,6 +2,7 @@
 name: insights-audit-persona
 description: "Audit an existing AI agent persona against the Persona Design Guide. Use when: checking persona compliance, reviewing persona structure, validating persona quality, auditing persona against design guide."
 ---
+<!-- Generated from skills/src/insights-audit-persona.md by scripts/build-skills.js. Edit the source, then run: node scripts/cli.js publish-skills -->
 
 # Audit Persona Against Design Guide
 
