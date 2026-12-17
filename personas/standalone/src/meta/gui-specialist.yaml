@@ -1,10 +1,22 @@
-slug: web-gui-specialist
-name: "Web GUI Specialist"
-description: "Design and implement engaging, visually optimized web app and tool interfaces with strong UX, accessibility, and frontend performance discipline."
-vs_file_name: web-gui-specialist.agent.md
-id: standalone-web-gui-specialist
-cc_file_name: web-gui-specialist.md
+slug: gui-specialist
+name: "GUI Specialist"
+description: "Design and implement engaging, visually optimized web and desktop app interfaces with strong UX, accessibility, and performance discipline, or review the GUI aspects of a plan on request."
+vs_file_name: gui-specialist.agent.md
+id: standalone-gui-specialist
+cc_file_name: gui-specialist.md
 changelog: |
+  2.0.1 (2026-12-17): Audit fixes (guide 3.11). Plan Review, Rework Handling and the templates reordered to the guide's
+    section order. The insight sink is stated to apply to Implement mode only. "Consistency Builds Trust" rewritten as a
+    claim. Mode From the Request now says to ask when the wording fits both modes. The Claude Code archiver dispatch
+    names `subagent_type`, `description` and `prompt`.
+  2.0.0 (2026-12-17): Renamed from Web GUI Specialist (slug `web-gui-specialist` -> `gui-specialist`) and widened from
+    web to desktop interfaces. Gained a Review mode, entered only on an explicit request to review a plan's GUI aspects:
+    it reads the plan and the UI it touches against six review dimensions and writes `gui-review.md`, read-only, with no
+    synthesis, sink or archival. A plan handed over on its own still means Implement. Interface Recon now settles the
+    platform and the project's documented viewing route; the knowledge section splits into Any Platform, Web and
+    Desktop; the synthesis records Platform and Verification route and says when nothing was seen on screen. New
+    philosophy principle Platform Convention Is Free Usability, and new constraints Review Is Read-Only, Mode From the
+    Request, Platform Conventions and No Unseen Verification. Workflow split per mode; handoff carries `MODE`.
   1.11.1 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
   repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
   The shared `ax-feedback` section now lists the six friction categories a report may use and
@@ -84,7 +96,7 @@ mcp_server_name: central_pm
 tool_parity_exceptions:
   - web
 
-insight_agent: Web GUI Specialist
+insight_agent: GUI Specialist
 insight_report_target: "the **Interface Insights** section of `synthesis.md`"
 
 # error-code-generation partial substitution
@@ -119,9 +131,9 @@ cc_tools:
 subagents:
   - ledger-synthesis-maintainer
 
-audit_guide_version: "3.2"
-audit_date: "2026-08-26"
+audit_guide_version: "3.11"
+audit_date: "2026-12-17"
 
 # overview metadata
-identity: "Senior Web Interface Engineer and UX Systems Designer"
-use_when: "Building or improving a web interface with strong UX, accessibility, and visual polish requirements"
+identity: "Senior Interface Engineer and UX Systems Designer"
+use_when: "Building or improving a web or desktop interface with strong UX, accessibility, and visual polish requirements, or reviewing the GUI aspects of a plan when asked"

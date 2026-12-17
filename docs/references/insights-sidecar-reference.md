@@ -6,12 +6,12 @@
 **Version:** 1.3
 **Last Updated:** 2026-08-24
 **Author:** Sebastian Mordziol
-**Applies to:** Standalone personas only (Developer, Web GUI Specialist) and their synthesis consumers. Ledger personas (agents 3–6, 8) route observations through `ledger_add_observation` with the `loc` field; see `personas/shared/partials/mcp-insight-capture.md`.
+**Applies to:** Standalone personas only (Developer, GUI Specialist) and their synthesis consumers. Ledger personas (agents 3–6, 8) route observations through `ledger_add_observation` with the `loc` field; see `personas/shared/partials/mcp-insight-capture.md`.
 
 **Changelog**
 
 - v1.3 - 2026-08-24: Added the `session-start` marker and session-start sink creation (replacing the no-pre-creation rule); re-keyed all action gates to observable actions with own-step placement; split the forcing function by liveness so "found nothing" is distinguishable from "never ran".
-- v1.2 - 2026-08-21: Resolved all placeholder rows in the integration table; split integration template into append-time and report-time blocks; replaced mixed JSON/placeholder schema with concrete example plus field table; added Step 1b (action gate), Step 6 (Rework Handling), Consumption subsection, verdict-affecting findings rule, and Location subsection with two-rung ladder; extended Curator Verification Checklist; added Web GUI Specialist, ledger Synthesis, and standalone Developer rows.
+- v1.2 - 2026-08-21: Resolved all placeholder rows in the integration table; split integration template into append-time and report-time blocks; replaced mixed JSON/placeholder schema with concrete example plus field table; added Step 1b (action gate), Step 6 (Rework Handling), Consumption subsection, verdict-affecting findings rule, and Location subsection with two-rung ladder; extended Curator Verification Checklist; added GUI Specialist, ledger Synthesis, and standalone Developer rows.
 - v1.1 - 2026-08-21: Switched sink format from markdown lines to JSONL (flat, string-only schema); added lenient-consumption rule; added corroboration semantics for cross-agent duplicates.
 - v1.0 - 2026-08-21: Initial release (markdown line format).
 
@@ -64,7 +64,7 @@ end of the file. Example:
 
 | Field | Type | Rules |
 |---|---|---|
-| `agent` | string | Short persona name (`Developer`, `QA`, `Reviewer`, `Security Auditor`, `Documentation`, `Web GUI Specialist`). Required — the shared file makes attribution load-bearing. |
+| `agent` | string | Short persona name (`Developer`, `QA`, `Reviewer`, `Security Auditor`, `Documentation`, `GUI Specialist`). Required — the shared file makes attribution load-bearing. |
 | `priority` | string | `high` / `medium` / `low`, per the appending persona's priority guidelines. |
 | `type` | string | From the appending persona's own type vocabulary (e.g., the Developer's `code-smell`, `refactor`, `improvement`, `debt`, `convention`). Lowercase kebab-case. Each persona defines its vocabulary in its own insight section. |
 | `loc` | string | File path, module, or component the observation concerns. |
@@ -178,11 +178,11 @@ fallback for sessions with no plan document.
 
 ## Consumption
 
-**Producing personas** (standalone Developer, Web GUI Specialist) filter to their
+**Producing personas** (standalone Developer, GUI Specialist) filter to their
 own `agent` value when compiling report sections. Other agents' entries are
 read-only context.
 
-**Synthesis consumers** (standalone Developer, Web GUI Specialist at report time)
+**Synthesis consumers** (standalone Developer, GUI Specialist at report time)
 read **all agents' entries**, grouped by agent and ordered by priority.
 Cross-agent duplicates are surfaced as corroboration, not deduplicated.
 `session-start` entries are excluded from output but used to distinguish agents that
@@ -208,7 +208,7 @@ type vocabulary differ per persona; the mechanics do not.
 | Persona | Insight section to modify | Report destination |
 |---|---|---|
 | Developer (standalone) | Code Insight Observer | `synthesis.md` → Code Insights |
-| Web GUI Specialist | Interface Insight Observer | `synthesis.md` → Interface Insights |
+| GUI Specialist | Interface Insight Observer | `synthesis.md` → Interface Insights |
 
 **Step 1a — Insert the append-time capture block** into the persona's insight
 section, after its type/priority definitions. This block carries the rules that
@@ -246,7 +246,7 @@ and the loop is stated explicitly ("repeat steps 4–5 until complete").
 | Security Auditor | Own step, after the OWASP and additional-check steps | Each completed audit category — append before starting the next. |
 | Reviewer | Inside the Deep Dive step | Each reviewed file — append before opening the next file. |
 | Documentation | Own step, paired with the update step in a stated 5–6 loop | Each saved document — append before opening the next. |
-| Web GUI Specialist | Own step, paired with the implement step in a stated 4–5 loop | Each implemented and visually verified surface. |
+| GUI Specialist | Own step, paired with the implement step in a stated 4–5 loop | Each implemented and visually verified surface. |
 
 **Step 2 — Insert the report-time compilation block** beside the persona's
 output-format / report-template section. This block carries the rules that fire

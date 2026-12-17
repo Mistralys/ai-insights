@@ -416,7 +416,7 @@ mcp_tools:
 | `cc_tools` | `string[]` | no | Claude Code tool overrides |
 | `mcp_server_name` | `string` | no | Opt-in MCP support (e.g. `"central_pm"`) |
 | `targets` | `string[]` | no | Output targets this persona is built for (`vscode`, `claude-code`, `deep-agents`). Absent means all three. Library-enforced: the library skips rendering an excluded target itself, and the rendered sub-agent reference check skips it too. |
-| `tool_parity_exceptions` | `string[]` | no | Capability names exempted from the library's cross-target tool-capability parity check (e.g. `web-gui-specialist` exempts `web`). Library-enforced: `build()` fails when a persona has a capability on one target but no equivalent tool for it on another, unless the capability is listed here. |
+| `tool_parity_exceptions` | `string[]` | no | Capability names exempted from the library's cross-target tool-capability parity check (e.g. `gui-specialist` exempts `web`). Library-enforced: `build()` fails when a persona has a capability on one target but no equivalent tool for it on another, unless the capability is listed here. |
 
 **Example (Researcher):**
 

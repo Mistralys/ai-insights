@@ -10,7 +10,7 @@ Key differences from ledger workflow personas:
 |----------|----------------|-------------------|
 | `role` field | Required (matches `AGENT_ROLES`) | Absent |
 | Roster / handoff | Full 9-agent pipeline | None |
-| `mcp_server_name` | In `_shared.yaml` | Not allowed in `_shared.yaml` ([constraint 19](../docs/agents/project-manifest/constraints.md#c19)); a persona may set it individually for a narrow MCP tool grant (e.g. `developer.yaml`, `web-gui-specialist.yaml` — error-code allocation) |
+| `mcp_server_name` | In `_shared.yaml` | Not allowed in `_shared.yaml` ([constraint 19](../docs/agents/project-manifest/constraints.md#c19)); a persona may set it individually for a narrow MCP tool grant (e.g. `developer.yaml`, `gui-specialist.yaml` — error-code allocation) |
 | File prefix | `N-name.md` (numbered) | Slug-based (e.g., `researcher.agent.md`) |
 
 > **Note:** Ledger workflow utility agents (e.g., `ledger-bootstrapper`, `ledger-doctor`) have moved to `personas/ledger-support/`. Those personas share the `central_pm` MCP server dependency and are now in their own dedicated suite. See [personas/ledger-support/README.md](../ledger-support/README.md).
@@ -88,7 +88,7 @@ All standalone personas, sourced from `personas/standalone/src/meta/*.yaml`:
 | `researcher` | Researcher | Research solutions to complex problems through known patterns or creative thinking. | `researcher.agent.md` | `researcher.md` |
 | `unit-test-auditor` | Unit Test Auditor | Audit specific codebase parts. | `unit-test-auditor.agent.md` | `unit-test-auditor.md` |
 | `usage-scenarios-curator` | Usage Scenarios Curator | Generate human-editable user scenarios from a plan and verify deterministic scenario coverage without changing the plan or implementation. | `usage-scenarios-curator.agent.md` | `usage-scenarios-curator.md` |
-| `web-gui-specialist` | Web GUI Specialist | Design and implement engaging, visually optimized web app and tool interfaces with strong UX, accessibility, and frontend performance discipline. | `web-gui-specialist.agent.md` | `web-gui-specialist.md` |
+| `gui-specialist` | GUI Specialist | Design and implement engaging, visually optimized web and desktop app interfaces with strong UX, accessibility, and performance discipline, or review the GUI aspects of a plan on request. | `gui-specialist.agent.md` | `gui-specialist.md` |
 | `whatsnew-curator` | WHATSNEW Curator | Write bilingual WHATSNEW.xml release note entries from the developer changelog, filtering to user-facing changes only. | `whatsnew-curator.agent.md` | `whatsnew-curator.md` |
 | `workspace-architect` | Workspace Architect | Onboard and maintain development repositories for the AI Insights persona ecosystem. | `workspace-architect.agent.md` | `workspace-architect.md` |
 

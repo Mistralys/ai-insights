@@ -268,6 +268,17 @@ Analyze uncommitted changes and organize them into comprehensive, categorized co
 
 ---
 
+### GUI Specialist (v2.0.1)
+
+**Identity:** Senior Interface Engineer and UX Systems Designer
+
+Design and implement engaging, visually optimized web and desktop app interfaces with strong UX, accessibility, and performance discipline, or review the GUI aspects of a plan on request.
+
+- **Use When:** Building or improving a web or desktop interface with strong UX, accessibility, and visual polish requirements, or reviewing the GUI aspects of a plan when asked
+- **Sub-agents:** Ledger Synthesis Maintainer
+
+---
+
 ### Manifest Curator (v2.0.0)
 
 **Identity:** Technical Knowledge Architect
@@ -396,17 +407,6 @@ Generate human-editable user scenarios from a plan and verify deterministic scen
 
 - **Modes:** Generate, Verify
 - **Use When:** Creating or verifying user-facing usage scenarios for a scoped plan, especially when GUI behavior needs an opt-in coverage check
-
----
-
-### Web GUI Specialist (v1.11.1)
-
-**Identity:** Senior Web Interface Engineer and UX Systems Designer
-
-Design and implement engaging, visually optimized web app and tool interfaces with strong UX, accessibility, and frontend performance discipline.
-
-- **Use When:** Building or improving a web interface with strong UX, accessibility, and visual polish requirements
-- **Sub-agents:** Ledger Synthesis Maintainer
 
 ---
 

@@ -97,7 +97,7 @@ Sorted oldest-first within each suite so the most outdated personas are at the t
 | 21 | Plan Auditor | v1.14.0 | 2026-11-25 | v3.11 | v3.2 | B (2p/0c) | PASS (v3.2) |  |
 | 22 | Researcher | v1.5.0 | 2026-11-25 | v3.11 | v3.3 | B (3p/1c) | PASS (v3.3) |  |
 | 23 | Usage Scenarios Curator | v1.3.0 | 2026-11-25 | v3.11 | — | B (1p/0c) | — | Tone fix only |
-| 24 | Web GUI Specialist | v1.11.0 | 2026-11-25 | v3.11 | v3.2 | B (8p/2c) | PASS (v3.2) |  |
+| 24 | GUI Specialist | v1.11.0 | 2026-11-25 | v3.11 | v3.2 | B (8p/2c) | PASS (v3.2) |  |
 
 ### Ledger Support Suite (12 personas)
 

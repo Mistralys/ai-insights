@@ -1,5 +1,16 @@
 # Personas Changelog
 
+## v3.43.0 - **WIP; UNRELEASED**
+
+**The Web GUI Specialist is now the GUI Specialist.** It covers desktop interfaces as well as web
+ones and can review a plan's GUI aspects when asked. A plan on its own still means implementation.
+
+- Standalone: Web GUI Specialist renamed GUI Specialist (`gui-specialist`), with desktop knowledge.
+- Standalone: GUI Specialist gained a Review mode, entered only on an explicit review request.
+- Standalone: GUI Specialist states when an interface was verified from code alone.
+- Standalone: GUI Specialist asks which mode is wanted when a request could mean either.
+- Standalone: GUI Specialist's insight sink applies to Implement mode only.
+
 ## v3.42.0 - Friction Reporting Rework in AX Feedback
 
 **Agents now report workarounds that a script could automate.** The AX Feedback section lists the
