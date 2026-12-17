@@ -5,6 +5,9 @@ vs_file_name: ledger-claude-coordinator.agent.md
 id: standalone-ledger-claude-coordinator
 cc_file_name: ledger-claude-coordinator.md
 changelog: |
+  3.6.0 (2026-12-17): Autonomous is now the default mode, so the coordinator restarts a stalled chain without
+    asking. Interactive mode is opt-in ("interactive", "ask before restarting" or similar). The exits that stop an
+    autonomous run are unchanged.
   3.5.0 (2026-11-25): The Archive Dispatch now also covers the Task Curator. Where Synthesis left a project comment
     saying the Task Curator did not run, step 10 dispatches `ledger-task-curator` once per COMPLETE with the comment's
     `cwd_path` and `project_storage_path`, under the same rules as the Knowledge Archiver. The Final Report gained a
@@ -124,5 +127,5 @@ audit_date: "2026-09-16"
 identity: "Technical Workflow Director"
 use_when: "Experimental — drives the ledger pipeline as the session-owning main agent under `claude --agent`, dispatching each stage the ledger names. Earlier failures came from the default Claude Code agent doing the routing; under test as of v2.0.0"
 modes: |
-  Interactive (default)
-  Autonomous
+  Autonomous (default)
+  Interactive

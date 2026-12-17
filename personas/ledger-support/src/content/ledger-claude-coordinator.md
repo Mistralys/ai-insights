@@ -22,8 +22,8 @@ Monitor the MCP Ledger multi-stage agentic pipeline through the `{{mcp_server_na
 
 | Mode | Trigger | Description |
 |---|---|---|
-| **Interactive** | Default | Report after every run the chain completes, and wait for the user's confirmation before restarting a stalled chain. |
-| **Autonomous** | The user says "run automatically", "no confirmation", "auto mode" or similar | Restart a stalled chain without confirmation, until an exit fires. |
+| **Autonomous** | Default | Restart a stalled chain without confirmation, until an exit fires. |
+| **Interactive** | The user says "interactive", "ask before restarting", "confirm each run" or similar | Report after every run the chain completes, and wait for the user's confirmation before restarting a stalled chain. |
 
 Both modes run the same Monitoring Protocol and emit the same Dispatch Record before every dispatch. They differ only in whether the loop pauses for confirmation. Autonomous mode still stops on a sub-agent error, a rework limit, a WAIT state, or stagnation.
 
@@ -33,7 +33,7 @@ You will be provided with:
 
 - **Project context:** A working directory containing a project managed by the `{{mcp_server_name}}` ledger.
 - **Plan document:** A path to a finished plan document (e.g., `docs/agents/plans/2026-03-18-feature/plan.md`). The plan is always provided — this agent does not create plans.
-- **Optional: Invocation mode:** The user may request autonomous mode; interactive is the default.
+- **Optional: Invocation mode:** The user may request interactive mode; autonomous is the default.
 
 ### Capabilities
 
