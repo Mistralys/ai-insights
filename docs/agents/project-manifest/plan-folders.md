@@ -22,7 +22,8 @@ The Git Committer persona sorts the files into three classes: source documents, 
 | `research-brief.md` | Research material | The Planner, enriched by the Plan Refiner's review cycles | Verified codebase references the plan was built from, which the implementing session reads first. Committed while the plan is under `plans/`; removed rather than moved on archival, and gitignored under `implementation-history/`. |
 | `audit.md` | Generated evidence | The Plan Auditor | Blocking technical audit of the plan. Gitignored. |
 | `design-review.md` | Generated evidence | The Plan Architect Reviewer | Advisory decision-level review, produced in parallel with the audit and never merged with it. Gitignored. |
-| `scenario-coverage.md` | Generated evidence | The Usage Scenarios Curator (Verify mode) | Per-scenario coverage verdict. Not archived and never handed on as source. |
+| `gui-review.md` | Generated evidence | The GUI Specialist (Review mode), dispatched by the Plan Refiner for plans with GUI elements or on direct request | Advisory review of the plan's GUI aspects, integrated by the Planner. Not archived and never handed on as source. |
+| `scenario-coverage.md` | Generated evidence | The Usage Scenarios Curator (Verify mode), on direct request | Per-scenario coverage verdict. Not archived and never handed on as source. |
 | `insights.jsonl` | Generated evidence | The standalone Developer, appended to during implementation | Insight sink, opened with a `session-start` marker and appended to across rework passes. Gitignored, yet part of the archival set: it moves with the plan folder. |
 | `synthesis.md` | Source | The standalone Developer on completion, or the ledger workflow's Synthesis agent (which also archives it into ledger storage through `ledger_complete_synthesis`) | The record of what was done. Its presence is the signal that a plan is finished. A rework pass amends it in place. |
 

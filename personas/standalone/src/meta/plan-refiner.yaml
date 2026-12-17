@@ -5,6 +5,12 @@ vs_file_name: plan-refiner.agent.md
 id: standalone-plan-refiner
 cc_file_name: plan-refiner.md
 changelog: |
+  2.0.0 (2026-12-17): The usage scenarios gate is replaced by a GUI review. Every plan with GUI elements now gets a
+    one-shot GUI Specialist review in its Review mode before the audit loop, and the Planner integrates
+    `gui-review.md` together with `design-review.md` in a single dispatch. Usage scenarios no longer block refinement
+    and no longer need the user's exception to bypass: they reach the GUI review only when the user names a
+    scenarios path as an input. The post-convergence Usage Scenarios Curator check and the `INCOMPLETE` terminal
+    status are removed
   1.11.0 (2026-11-26): Includes the shared `plan-review-milestones` section. Synthesis-integrated steps count on
     their own in design-review triage and are named as Specific Concerns in every review dispatch, cycle 1
     included; findings asking for another milestone's work are logged rather than forwarded to the Planner
@@ -68,7 +74,7 @@ tools:
 
 # cc_tools differs from default: Plan Refiner reads plan files and dispatches subagents —
 # no Write, no web access. Task is required for subagent dispatch. Bash deletes stale review
-# artifacts (audit.md, design-review.md, scenario-coverage.md) for Phases 2, 4 and 5 and the
+# artifacts (audit.md, design-review.md, gui-review.md) for Phases 2, 2b and 4 and the
 # cross-model reset; Edit appends enrichment to research-brief.md in Phase 1. Both match the
 # VS Code tool list. plan.md stays the Planner's to write — enforced by the "Never write to
 # plan.md" constraint in the persona, not by withholding the tool.
@@ -86,7 +92,7 @@ subagents:
   - 1-planner
   - plan-architect-reviewer
   - plan-auditor
-  - usage-scenarios-curator
+  - gui-specialist
 
 audit_guide_version: "3.2"
 audit_date: "2026-08-26"

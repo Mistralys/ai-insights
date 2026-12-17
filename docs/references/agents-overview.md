@@ -335,14 +335,14 @@ Audit technical plans for technical defects — hallucinated references, missing
 
 ---
 
-### Plan Refiner (v1.11.0)
+### Plan Refiner (v2.0.0)
 
 **Identity:** Plan Quality Director
 
 Orchestrate iterative plan refinement: architectural review, finding integration, and repeated auditing until audit-clean or ceiling reached.
 
 - **Use When:** You want a plan to go through multiple rounds of review and refinement automatically
-- **Sub-agents:** 1-planner, Plan Architect Reviewer, Plan Auditor, Usage Scenarios Curator
+- **Sub-agents:** 1-planner, Plan Architect Reviewer, Plan Auditor, GUI Specialist
 
 ---
 

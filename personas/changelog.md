@@ -10,6 +10,8 @@ ones and can review a plan's GUI aspects when asked. A plan on its own still mea
 - Standalone: GUI Specialist states when an interface was verified from code alone.
 - Standalone: GUI Specialist asks which mode is wanted when a request could mean either.
 - Standalone: GUI Specialist's insight sink applies to Implement mode only.
+- Standalone: Plan Refiner runs a GUI Specialist review for every plan with GUI elements.
+- Standalone: Plan Refiner no longer blocks on missing usage scenarios; they are optional input.
 
 ## v3.42.0 - Friction Reporting Rework in AX Feedback
 
