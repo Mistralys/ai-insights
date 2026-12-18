@@ -14,9 +14,10 @@
  * placeholder survives, and the update/delete/import lifecycle tools render in
  * the `ledger-ax-curator` persona only (which must render all three). The
  * branch check is entered only by an exact `## AX Feedback` heading line
- * (`AX_HEADING_RE`, line-anchored), so headings such as `## AX Feedback
- * Ownership` do not trigger it. Rendered targets of the slugs in
- * `AX_CONTRACT_RENDERERS` must also carry the reconciliation contract string.
+ * (`AX_HEADING_RE`, line-anchored, CRLF-tolerant: a trailing `\r` is allowed),
+ * so headings such as `## AX Feedback Ownership` do not trigger it. Rendered
+ * targets of the slugs in `AX_CONTRACT_RENDERERS` must also carry the
+ * reconciliation contract string.
  *
  * Used by build-personas.js.
  */
@@ -26,6 +27,8 @@ import path from 'path';
 import { parseYamlScalars } from './yaml-utils.js';
 
 const INCLUDE_RE      = /\{\{>\s*ax-feedback\s*\}\}/;
+/** A numbered workflow step that points at the AX Feedback section. */
+const AX_STEP_RE      = /^\s*\d+\.\s+\*\*AX Feedback:\*\*/m;
 const ADD_TOOL        = 'ledger_add_ax_feedback';
 /**
  * Ownership map: persona slug (YAML basename) -> AX lifecycle tools only that
@@ -39,8 +42,8 @@ const TOOL_OWNERS = {
     'ledger_import_ax_feedback',
   ],
 };
-/** Line-anchored exact AX Feedback heading (trailing blanks allowed). */
-export const AX_HEADING_RE = /^## AX Feedback[ \t]*$/m;
+/** Line-anchored exact AX Feedback heading (trailing blanks and CR allowed). */
+export const AX_HEADING_RE = /^## AX Feedback[ \t]*\r?$/m;
 /** Column header of the AX reconciliation table shared by Curator and Planner. */
 export const AX_RECONCILIATION_CONTRACT = 'Entry ID | Outcome | Change';
 /** Persona slug -> string its rendered output must contain (contract parity). */
@@ -58,6 +61,10 @@ function defaultStripComments(text) {
 
 /**
  * Validate one persona's source files for AX Feedback consistency.
+ *
+ * The `ax-step` rule requires an includer's comment-stripped content to carry
+ * at least one numbered `**AX Feedback:**` workflow step. It checks presence
+ * only; it does not enforce per-mode coverage.
  * @param {string} yamlText - raw persona YAML
  * @param {string} contentText - raw persona content template
  * @param {string} filename - filename for error messages
@@ -79,6 +86,12 @@ export function validateAxFields(yamlText, contentText, filename, options = {}) 
   }
   if (hasAgent && !includes) {
     errors.push(`${filename}: declares ax_agent but does not include {{> ax-feedback}}.`);
+  }
+  if (includes && !AX_STEP_RE.test(strip(contentText ?? ''))) {
+    errors.push(
+      `${filename}: ax-step: includes {{> ax-feedback}} but its workflow has no numbered ` +
+      '"**AX Feedback:**" step (expected a line such as "6. **AX Feedback:** ...").',
+    );
   }
 
   if (includes && fields.role) {
@@ -110,14 +123,11 @@ export function validateAxFields(yamlText, contentText, filename, options = {}) 
 }
 
 /**
- * Validate AX fields across persona suites.
+ * Walk every non-`_` persona YAML of the suites, pairing it with its content file.
  * @param {Array<{metaDir: string, contentDir: string}>} suites
- * @param {{stripComments?: (text: string) => string}} [options]
- * @returns {string[]} error strings (empty = all valid)
+ * @returns {Generator<{yamlFile: string, metaPath: string, contentPath: string, yamlText: string, contentText: string}>}
  */
-export function validateAxFieldsInDirs(suites, options = {}) {
-  const errors = [];
-
+function* iterateAxPairs(suites) {
   for (const { metaDir, contentDir } of suites) {
     if (!fs.existsSync(metaDir)) continue;
     const yamlFiles = fs.readdirSync(metaDir).filter(
@@ -125,14 +135,39 @@ export function validateAxFieldsInDirs(suites, options = {}) {
     );
 
     for (const yamlFile of yamlFiles) {
-      const yamlText    = fs.readFileSync(path.join(metaDir, yamlFile), 'utf8');
+      const metaPath    = path.join(metaDir, yamlFile);
       const contentPath = path.join(contentDir, yamlFile.replace(/\.yaml$/, '.md'));
+      const yamlText    = fs.readFileSync(metaPath, 'utf8');
       const contentText = fs.existsSync(contentPath) ? fs.readFileSync(contentPath, 'utf8') : '';
-      errors.push(...validateAxFields(yamlText, contentText, yamlFile, options));
+      yield { yamlFile, metaPath, contentPath, yamlText, contentText };
     }
   }
+}
 
+/**
+ * Validate AX fields across persona suites.
+ * @param {Array<{metaDir: string, contentDir: string}>} suites
+ * @param {{stripComments?: (text: string) => string}} [options]
+ * @returns {string[]} error strings (empty = all valid)
+ */
+export function validateAxFieldsInDirs(suites, options = {}) {
+  const errors = [];
+  for (const { yamlFile, yamlText, contentText } of iterateAxPairs(suites)) {
+    errors.push(...validateAxFields(yamlText, contentText, yamlFile, options));
+  }
   return errors;
+}
+
+/**
+ * Discover the personas that include the AX Feedback partial (an include inside
+ * a template comment does not count; `_`-prefixed YAML is skipped).
+ * @param {Array<{metaDir: string, contentDir: string}>} suites
+ * @param {{stripComments?: (text: string) => string}} [options]
+ * @returns {Array<{yamlFile: string, metaPath: string, contentPath: string, yamlText: string, contentText: string}>}
+ */
+export function discoverAxIncluders(suites, options = {}) {
+  const strip = options.stripComments ?? defaultStripComments;
+  return [...iterateAxPairs(suites)].filter(p => INCLUDE_RE.test(strip(p.contentText)));
 }
 
 /**

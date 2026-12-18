@@ -8,9 +8,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { validateAxFields, validateAxFieldsInDirs, checkRenderedAxBranches, SINK_MARKER, AX_RECONCILIATION_CONTRACT, AX_CONTRACT_RENDERERS, AX_HEADING_RE } from '../lib/ax-validation.js';
+import { validateAxFields, validateAxFieldsInDirs, discoverAxIncluders, checkRenderedAxBranches, SINK_MARKER, AX_RECONCILIATION_CONTRACT, AX_CONTRACT_RENDERERS, AX_HEADING_RE } from '../lib/ax-validation.js';
 
-const INC = 'Body\n\n{{> ax-feedback}}\n';
+const INC = 'Body\n\n1. **AX Feedback:** record it.\n\n{{> ax-feedback}}\n';
+const INC_NO_STEP = 'Body\n\n{{> ax-feedback}}\n';
 const LEDGER_YAML = 'role: Developer\nax_agent: Developer\nax_ledger: true\nmcp_tools:\n  - tool: ledger_add_ax_feedback\n    purpose: "x"\n';
 const STANDALONE_YAML = 'slug: dev\nax_agent: Developer\ninsight_agent: Developer\n';
 
@@ -42,6 +43,21 @@ describe('validateAxFields', () => {
   });
 });
 
+describe('ax-step rule', () => {
+  it('errors naming the persona and the expected step', () => {
+    const e = validateAxFields(STANDALONE_YAML, INC_NO_STEP, 'dev.yaml').join();
+    expect(e).toContain('dev.yaml');
+    expect(e).toMatch(/ax-step/);
+    expect(e).toContain('**AX Feedback:**');
+  });
+  it('ignores a step inside a template comment', () =>
+    expect(validateAxFields(STANDALONE_YAML, INC_NO_STEP + '{{!-- 1. **AX Feedback:** x --}}', 'p.yaml').join()).toMatch(/ax-step/));
+  it('passes with an indented step', () =>
+    expect(validateAxFields(STANDALONE_YAML, INC_NO_STEP + '  12. **AX Feedback:** x\n', 'p.yaml')).toEqual([]));
+  it('does not apply to non-includers', () =>
+    expect(validateAxFields('slug: x\n', 'Body', 'p.yaml')).toEqual([]));
+});
+
 describe('validateAxFieldsInDirs', () => {
   let tmp;
   const mk = (suite, name, yaml, md) => {
@@ -55,6 +71,7 @@ describe('validateAxFieldsInDirs', () => {
   beforeAll(() => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ax-val-'));
     mk('ledger', 'dev', LEDGER_YAML, INC);
+    mk('ledger', 'commented', 'slug: c\n', '{{!-- {{> ax-feedback}} --}}');
     mk('standalone', 'bad', 'slug: x\n', INC);
     mk('ledger-support', 'bad2', 'slug: y\n', INC);
     mk('ledger-support', '_shared', 'slug: z\n', INC);
@@ -70,6 +87,25 @@ describe('validateAxFieldsInDirs', () => {
     expect(errors.join()).toContain('bad.yaml');
     expect(errors.join()).toContain('bad2.yaml');
     expect(errors.join()).not.toContain('_shared');
+  });
+
+  it('discoverAxIncluders returns includers only', () => {
+    const list = ['ledger', 'standalone', 'ledger-support', 'missing'].map(s => ({
+      metaDir: path.join(tmp, s, 'meta'), contentDir: path.join(tmp, s, 'content'),
+    }));
+    const found = discoverAxIncluders(list);
+    expect(found.map(f => f.yamlFile).sort()).toEqual(['bad.yaml', 'bad2.yaml', 'dev.yaml']);
+    const dev = found.find(f => f.yamlFile === 'dev.yaml');
+    expect(dev.metaPath).toBe(path.join(tmp, 'ledger', 'meta', 'dev.yaml'));
+    expect(dev.contentPath).toBe(path.join(tmp, 'ledger', 'content', 'dev.md'));
+    expect(dev.yamlText).toBe(LEDGER_YAML);
+    expect(dev.contentText).toBe(INC);
+  });
+
+  it('still reports a stray ax_agent on a non-includer', () => {
+    mk('standalone', 'stray', STANDALONE_YAML, 'Body');
+    const errors = validateAxFieldsInDirs([{ metaDir: path.join(tmp, 'standalone', 'meta'), contentDir: path.join(tmp, 'standalone', 'content') }]);
+    expect(errors.join()).toMatch(/stray.yaml: declares ax_agent but does not include/);
   });
 });
 
@@ -182,6 +218,14 @@ describe('checkRenderedAxBranches', () => {
     it('still fails an exact line without sink text', () =>
       expect(checkRenderedAxBranches([res(plainYaml, 'x\n## AX Feedback\nnothing')]).join())
         .toContain('renders no standalone sink text'));
+    it('matches a CRLF heading and still rejects look-alikes', () => {
+      expect(AX_HEADING_RE.test('## AX Feedback\r\nb')).toBe(true);
+      expect(AX_HEADING_RE.test('## AX Feedback Ownership\r\n')).toBe(false);
+      expect(AX_HEADING_RE.test('### AX Feedback\r\n')).toBe(false);
+    });
+    it('flags a ledger-branch error in a CRLF-rendered fixture', () =>
+      expect(checkRenderedAxBranches([res(ledgerYaml, '## AX Feedback\r\nnothing')]).join())
+        .toMatch(/renders no ledger_add_ax_feedback/));
     it('enters on trailing spaces', () =>
       expect(checkRenderedAxBranches([res(plainYaml, '## AX Feedback  \t\nnothing')]).join())
         .toContain('renders no standalone sink text'));
