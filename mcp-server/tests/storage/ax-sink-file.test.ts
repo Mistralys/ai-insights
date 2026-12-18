@@ -141,6 +141,21 @@ describe('ax-sink-file', () => {
       expect(await readFile(aside, 'utf8')).toBe('aside-bytes\n');
     });
 
+    it('reports pending for a directory at the sink path', async () => {
+      await mkdir(sink, { recursive: true });
+      expect(await probeAxSink(root)).toEqual({ root, pending: true, set_aside: false });
+    });
+
+    it('reports pending for a symlink at the sink path', async (ctx) => {
+      try {
+        await symlink(join(root, 'nowhere'), sink);
+      } catch {
+        ctx.skip();
+        return;
+      }
+      expect(await probeAxSink(root)).toEqual({ root, pending: true, set_aside: false });
+    });
+
     it('rejects a relative path', async () => {
       await expect(probeAxSink('relative/dir')).rejects.toThrow(/absolute/);
     });

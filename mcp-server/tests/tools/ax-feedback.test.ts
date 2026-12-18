@@ -8,6 +8,9 @@ import { AX_CATEGORIES } from '../../src/schema/ax-feedback.js';
 import { TOOL_MODULES, registerAllTools } from '../../src/tools/registry.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { resolveProjectPath } from '../../src/utils/project-resolver.js';
+import { setStoreContext } from '../../src/storage/store-context.js';
+import { StoreRouter } from '../../src/storage/store-router.js';
+import { MultiStoreManager } from '../../src/storage/multi-store-manager.js';
 
 // Pass-through spy: handlers call resolveProjectPath through the module-local
 // binding, so mocking the import (not `_internal`) is what intercepts calls.
@@ -116,10 +119,30 @@ describe('tools/ax-feedback.ts', () => {
       expect(await resolveAxProject({ cwd_path: repoRoot })).toBeUndefined();
     });
 
-    it('returns the slug of the ledger project containing cwd_path', async () => {
-      vi.mocked(resolveProjectPath).mockResolvedValueOnce(planPath());
-      expect(await resolveAxProject({ cwd_path: repoRoot })).toBe('2026-12-16-some-plan');
-      expect(resolveProjectPath).toHaveBeenLastCalledWith({ cwd_path: repoRoot });
+    describe('with a real fixture ledger project', () => {
+      let ledgerStore: string;
+      afterEach(async () => {
+        const legacyRouter = new StoreRouter(null);
+        setStoreContext(legacyRouter, new MultiStoreManager(legacyRouter));
+        await rm(ledgerStore, { recursive: true, force: true });
+      });
+
+      it('returns the slug of the ledger project containing cwd_path', async () => {
+        ledgerStore = await mkdtemp(join(tmpdir(), 'ax-tool-ledger-'));
+        const slug = '2026-12-16-some-plan';
+        const projectDir = join(ledgerStore, 'my-repo', slug);
+        await mkdir(projectDir, { recursive: true });
+        const stamp = new Date().toISOString();
+        await writeFile(join(projectDir, '.meta.json'), JSON.stringify({
+          slug, plan_path: planPath(), status: 'IN_PROGRESS', date_created: stamp, last_updated: stamp,
+        }));
+        const router = new StoreRouter({ stores: [{ id: 'main', path: ledgerStore, label: 'Main' }], default_store: 'main' });
+        setStoreContext(router, new MultiStoreManager(router));
+
+        vi.mocked(resolveProjectPath).mockClear();
+        expect(await resolveAxProject({ cwd_path: repoRoot })).toBe(slug);
+        expect(resolveProjectPath).toHaveBeenLastCalledWith({ cwd_path: repoRoot });
+      });
     });
 
     it('is not needed by update and delete called with a cwd_path', async () => {
@@ -315,6 +338,9 @@ describe('tools/ax-feedback.ts', () => {
         expect(agent.reports_without_friction).toBe(1);
         expect(json(await L({ entry_ids: [ids[1], ids[3]] })).total_entries).toBe(2);
         expect(json(await L({ category: ['tooling'], severity: ['low'], agent: ['Developer'] })).total_entries).toBe(1);
+        const combined = json(await L({ entry_ids: [ids[1], ids[3]], category: ['tooling'], view: 'entries' }));
+        expect(combined.entries.map((e: any) => e.id)).toEqual([ids[3]]);
+        expect(json(await L({ entry_ids: [ids[1], ids[3]], category: ['context', 'tooling'] })).total_entries).toBe(2);
         expect(json(await L({ category: ['other'] })).total_reports).toBe(0);
       });
 

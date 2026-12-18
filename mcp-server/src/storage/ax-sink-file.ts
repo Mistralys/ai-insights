@@ -102,6 +102,10 @@ export interface AxSinkStatus {
  * reads, renames or claims a file. `root` echoes `repoRoot` so a caller can
  * detect a subdirectory passed in place of the repository root.
  *
+ * `pending` and `set_aside` report presence only: each is true for any existing
+ * path at that location (regular file, directory or symlink), because the probe
+ * only `lstat`s and never checks what kind of entry it found.
+ *
  * @throws {Error} When `repoRoot` is not an absolute, existing directory.
  */
 export async function probeAxSink(repoRoot: string): Promise<AxSinkStatus> {
