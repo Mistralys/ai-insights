@@ -104,6 +104,7 @@ Once you've linked the CLI globally (`npm link`, see the [Developer Guide](docs/
 | [Orchestrator](orchestrator/README.md) | Headless runner: setup, configuration, CLI |
 | [IDE and Runtime Settings](docs/references/ide-runtime-settings.md) | Claude Code and VS Code settings the ledger workflow depends on |
 | [Multi-Store Guide](docs/references/multi-store-guide.md) | Multiple ledger directories: setup, CLI reference, migration |
+| [AX Feedback Guide](docs/references/ax-feedback-guide.md) | Agent experience feedback: how agents report friction, curating and planning fixes |
 | [Developer Guide](docs/references/development.md) | Workspace layout, CI, scripts, changelog workflow |
 | [Reference Docs Hub](docs/agents/references/README.md) | Workflow diagrams, Deep Agents patterns, Claude Code dispatch |
 | [Key Learnings](docs/history/key-learnings.md) | Lessons learned across the project |

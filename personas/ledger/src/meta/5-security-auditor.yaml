@@ -6,7 +6,10 @@ cc_file_name: 5-security-auditor.md
 da_file_name: 5-security-auditor.md
 audit_guide_version: "3.4"
 audit_date: "2026-09-02"
+ax_agent: Security Auditor
+ax_ledger: true
 changelog: |
+  3.12.0 (2026-12-17): Added the `ledger_add_ax_feedback` row to `mcp_tools`, so the Security Auditor can record its AX Feedback report as a durable ledger entry. The persona now declares `ax_agent` and `ax_ledger`, so the shared `ax-feedback` section records through the ledger instead of a standalone sink file. Verdict findings stay in the pipeline record; AX covers only friction.
   3.11.0 (2026-11-25): Includes the new shared `browser-tool` section: the `ai-insights-browser` command (a global
     Playwright CLI shim) is the browser route on every target, with named sessions, output kept out of the
     project, sessions closed before handoff, and no self-install. The Browser capability now points to it, so
@@ -91,6 +94,8 @@ mcp_tools:
     purpose: "Add project-level security observations or incident reports."
   - tool: ledger_search_insights
     purpose: "Search knowledge for prior security findings and recurring weaknesses before auditing the first area."
+  - tool: ledger_add_ax_feedback
+    purpose: "Record this session's AX Feedback report once, at the AX Feedback step."
   - tool: ledger_help
     note_only: true
     purpose: "Get usage documentation and examples for any ledger tool."

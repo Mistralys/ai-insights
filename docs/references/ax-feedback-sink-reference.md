@@ -12,6 +12,8 @@
 - v1.1 - 2026-12-17: Added the Import section; Consumer Rules rewritten as the contract of `ledger_import_ax_feedback`. Writer Rules unchanged.
 - v1.0 - 2026-12-16: Initial release.
 
+See also: [AX Feedback Guide](ax-feedback-guide.md) for the full loop from reporting to remediation.
+
 ## Purpose
 
 Standalone personas are deliberately not ledger-aware, so the `## AX Feedback` block they emit would live only in chat. The sink is a transient inbox that keeps a durable copy until the Ledger AX Curator imports it into the ledger's repository-level AX store. It is an inbox, not a store: nothing but `ledger_import_ax_feedback` reads it, and only that tool empties it after import.

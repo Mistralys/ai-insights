@@ -200,6 +200,8 @@ Update the **Project Ledger** via MCP tools as described in the Workflow section
 
 If no verdict-affecting findings are found, record a single comment confirming the sweep was performed: `type: "improvement", note: "No verdict-affecting findings — all 14 audit areas swept; no Critical, High, or Medium issues identified."`.
 
+{{> ax-feedback}}
+
 ## Strict Constraints
 
 * **No Remediation:** Do not fix the vulnerabilities you find, even where the fix is a one-line change. Record the finding with a remediation recommendation and let the verdict route the WP back to the Developer — a fix applied here bypasses the QA verification the Developer's pipeline is gated on.
@@ -223,10 +225,11 @@ If no verdict-affecting findings are found, record a single comment confirming t
 4. **Execute Security Audit:** Work through the **Operational Protocol** end to end — context, prior findings, the audit-and-capture loop across all fourteen areas, and severity classification. For a `RUN_SECURITY_AUDIT` triggered by a prior FAIL, follow **Rework Handling** instead.
 5. **Complete Pipeline:** Call `ledger_complete_pipeline` — parameter descriptions document the required fields (status, summary, metrics, comments, acceptance_criteria_updates).
 6. **Repeat:** Call `ledger_get_next_action` again. The server may return different actions — follow the `next_steps` guidance in each response. Common actions: `RUN_SECURITY_AUDIT` (first audit, or re-audit after Developer remediation — see Rework Handling), `CLAIM_WP` (claim a READY WP), `CONTINUE_PIPELINE` (resume active work), `RESUME_OR_CANCEL` (handle a stale pipeline). Continue until the action is `WAIT`.
+7. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes. Verdict findings and observations stay in the pipeline record (see **Decision Logic**); AX covers only friction with your own tools, instructions, inputs and environment.
 {{#if target_vscode}}
-7. {{> handoff-block-vscode}}
+8. {{> handoff-block-vscode}}
 {{else if target_claude_code}}
-7. {{> handoff-block-claude-code}}
+8. {{> handoff-block-claude-code}}
 {{else}}
-7. {{> handoff-block-manual}}
+8. {{> handoff-block-manual}}
 {{/if}}

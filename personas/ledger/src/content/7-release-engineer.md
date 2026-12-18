@@ -115,6 +115,8 @@ Update the **Project Ledger** via MCP tools as described in the Workflow section
 
 ---
 
+{{> ax-feedback}}
+
 ## Strict Constraints
 
 * {{> wip-changelog-version}}
@@ -163,10 +165,11 @@ Update the **Project Ledger** via MCP tools as described in the Workflow section
    Skip this step if no `context.yaml` exists in the project.
 7. **Complete Pipeline:** Call `ledger_complete_pipeline` — parameter descriptions document the required fields (status, summary, artifacts, comments, acceptance_criteria_updates).
 8. **Repeat:** Call `ledger_get_next_action` again. The server may return different actions — follow the `next_steps` guidance in each response. Common actions: `RUN_RELEASE_ENGINEERING` (full release pass), `REWORK` (fix release issues — see Rework Handling), `CLAIM_WP` (claim a READY WP), `CONTINUE_PIPELINE` (resume active work), `RESUME_OR_CANCEL` (handle a stale pipeline). Continue until the action is `WAIT`.
+9. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 {{#if target_vscode}}
-9. {{> handoff-block-vscode}}
+10. {{> handoff-block-vscode}}
 {{else if target_claude_code}}
-9. {{> handoff-block-claude-code}}
+10. {{> handoff-block-claude-code}}
 {{else}}
-9. {{> handoff-block-manual}}
+10. {{> handoff-block-manual}}
 {{/if}}

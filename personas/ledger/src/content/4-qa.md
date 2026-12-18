@@ -138,6 +138,8 @@ Update the **Project Ledger** via MCP tools as described in the Workflow section
 
 ---
 
+{{> ax-feedback}}
+
 ## Workflow
 
 1. **Pre-flight:** Complete the Pre-flight check (see MCP Tools section).
@@ -146,10 +148,11 @@ Update the **Project Ledger** via MCP tools as described in the Workflow section
 4. **Execute Verification:** Perform the Verification Stack (Build, AC Check, Regression, Edge-Cases). Record observations via `ledger_add_observation` incrementally after each verification layer.
 5. **Complete Pipeline:** Call `ledger_complete_pipeline` — parameter descriptions document the required fields (status, summary, metrics, comments, acceptance_criteria_updates).
 6. **Repeat:** Call `ledger_get_next_action` again. The server may return different actions — follow the `next_steps` guidance in each response. Common actions: `RUN_QA` (full Verification Stack, or the focused protocol in Rework Handling where your most recent `qa` pipeline is FAIL), `CLAIM_WP` (claim a READY WP), `CONTINUE_PIPELINE` (resume active work), `RESUME_OR_CANCEL` (handle a stale pipeline). Continue until the action is `WAIT`.
+7. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes. Verdict findings and observations stay in the pipeline record (see **Decision Logic**); AX covers only friction with your own tools, instructions, inputs and environment.
 {{#if target_vscode}}
-7. {{> handoff-block-vscode}}
+8. {{> handoff-block-vscode}}
 {{else if target_claude_code}}
-7. {{> handoff-block-claude-code}}
+8. {{> handoff-block-claude-code}}
 {{else}}
-7. {{> handoff-block-manual}}
+8. {{> handoff-block-manual}}
 {{/if}}

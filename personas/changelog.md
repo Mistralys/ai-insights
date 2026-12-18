@@ -3,11 +3,19 @@
 ## v3.43.0 - **WIP; UNRELEASED**
 
 **Agents now persist their AX Feedback.** Ledger personas record the report in a ledger store,
-standalone personas append to a transient sink file, and Synthesis summarises the reports.
+standalone personas append to a transient sink file, and Synthesis summarises the reports. AX now
+covers every repository-working persona.
 
 - Shared: AX Feedback records the report as a ledger entry or a sink-file line, by `ax_ledger`.
-- Ledger: Developer and Synthesis gained the AX Feedback tools; Synthesis a new summary section.
+- Ledger: Developer, QA, Security Auditor, Reviewer, Release Engineer, Documentation and
+  Synthesis gained the AX Feedback tools.
+- Ledger: QA, Security Auditor, Reviewer, Release Engineer and Documentation report AX once,
+  after the Repeat step; QA, Security Auditor and Reviewer keep verdict findings out of AX.
+- Synthesis: Gained a new AX Feedback summary section.
+- Standalone: Git Committer records AX Feedback to the sink and never stages the sink file.
+- Standalone: Workspace Architect records AX Feedback in its Onboard, Upgrade and Amend modes.
 - Build: New `ax-fields` and `ax-rendered` checks validate the AX Feedback wiring.
+- Build: `ax-fields` gained the `ax-step` rule; `ax-rendered` accepts CRLF heading lines.
 - Ledger AX Curator: New persona that imports the AX sink, retires duplicates, audits and
   reconciles entries.
 - Planner: New AX Remediation mode plans fixes for open AX entries and names them for the Ledger

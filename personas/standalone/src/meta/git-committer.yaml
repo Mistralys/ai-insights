@@ -4,7 +4,9 @@ description: "Analyze uncommitted changes and organize them into comprehensive, 
 vs_file_name: git-committer.agent.md
 id: standalone-git-committer
 cc_file_name: git-committer.md
+ax_agent: Git Committer
 changelog: |
+  1.12.0 (2026-12-17): The shared `ax-feedback` section now records the AX Feedback report to the transient, gitignored `docs/agents/ax-feedback.jsonl` sink under the agent name `Git Committer`; the persona declares `ax_agent`. **No code modifications** carves out the sink append, and a new **Never stage the AX sink** constraint and checklist item keep the sink out of every commit, even where a repository lacks the ignore rule.
   1.11.0 (2026-12-02): Untracked files that are part of a commit group's change (new tests, new classes, new docs) are staged with that group without asking; untracked files that fit no group stay out of the plan and are listed separately
   1.10.0 (2026-10-16): Feature-branch generated files are classed by the manifest's generated-artefacts.md — Drift is discarded by path before upstream integration and left out of the commit plan, First materialisation is committed with its source change, hand-maintained neighbours are never touched, and an undecidable file is put to the user; .context/ is always Drift on a feature branch, with or without the document; never inferred from how a file looks, never regenerated, never discarded by whole-tree restore
   1.9.0 (2026-09-10): research-brief.md classified as the Research material plan file class — staged with the plan while in plans/, removed rather than archived on completion since a git mv would keep an already-tracked brief tracked past the ignore rule; Capabilities gained git rm and brief deletion, inventory records tracked state, review table surfaces the removal before approval

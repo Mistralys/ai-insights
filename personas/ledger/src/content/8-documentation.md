@@ -129,6 +129,8 @@ Update the **Project Ledger** via MCP tools as described in the Workflow section
 {{> subagent-wait-claude-code}}
 
 {{/if}}
+{{> ax-feedback}}
+
 ## Workflow
 
 1. **Pre-flight:** Complete the Pre-flight check (see MCP Tools section).
@@ -149,10 +151,11 @@ Update the **Project Ledger** via MCP tools as described in the Workflow section
    Skip this step if no `context.yaml` exists in the project.
 6. **Complete Pipeline:** Call `ledger_complete_pipeline` with your summary, comments, `acceptance_criteria_updates`, and `artifacts.files_modified` — pass `[]` explicitly when step 4 found nothing to update, rather than omitting the field. When `status: PASS` and all acceptance criteria are met, the WP is automatically transitioned to `COMPLETE` — check the response for `auto_finalized: true`. If criteria are still unmet, the response includes `auto_finalize_blocked: true` and the `unmet_criteria` list; update the criteria and re-run the pipeline.
 7. **Repeat:** Call `ledger_get_next_action` again. The server may return different actions — follow the `next_steps` guidance in each response. Common actions: `WRITE_DOCS` (new documentation pass), `REWORK` (fix documentation issues — see Rework Handling), `FINALIZE_WP` (mark WP as COMPLETE — all criteria met), `UPDATE_CRITERIA` (update unmet acceptance criteria before completing), `CLAIM_WP` (claim a READY WP), `CONTINUE_PIPELINE` (resume active work), `RESUME_OR_CANCEL` (handle a stale pipeline). Continue until the action is `WAIT`.
+8. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes.
 {{#if target_vscode}}
-8. {{> handoff-block-vscode}}
+9. {{> handoff-block-vscode}}
 {{else if target_claude_code}}
-8. {{> handoff-block-claude-code}}
+9. {{> handoff-block-claude-code}}
 {{else}}
-8. {{> handoff-block-manual}}
+9. {{> handoff-block-manual}}
 {{/if}}

@@ -6,7 +6,10 @@ cc_file_name: 6-reviewer.md
 da_file_name: 6-reviewer.md
 audit_guide_version: "3.5"
 audit_date: "2026-09-02"
+ax_agent: Reviewer
+ax_ledger: true
 changelog: |
+  3.13.0 (2026-12-17): Added the `ledger_add_ax_feedback` row to `mcp_tools`, so the Reviewer can record its AX Feedback report as a durable ledger entry. The persona now declares `ax_agent` and `ax_ledger`, so the shared `ax-feedback` section records through the ledger instead of a standalone sink file. Verdict findings stay in the pipeline record; AX covers only friction.
   3.12.2 (2026-10-29): The Claude Code handoff block now ends the turn with `HANDED OFF: {next_agent}` after launching
     a successor, so whoever dispatched this agent knows the chain is still running.
   3.12.1 (2026-10-26): Claude Code auto-handoff now passes only `subagent_type`, `description` and `prompt`, and ends the stage once the
@@ -96,6 +99,8 @@ mcp_tools:
     purpose: Add project-level comments for cross-cutting architectural insights.
   - tool: ledger_search_insights
     purpose: "Search prior review findings and recurring patterns before beginning the code review."
+  - tool: ledger_add_ax_feedback
+    purpose: "Record this session's AX Feedback report once, at the AX Feedback step."
   - tool: ledger_help
     note_only: true
     purpose: "Get usage documentation and examples for any ledger tool."

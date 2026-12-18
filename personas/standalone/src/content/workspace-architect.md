@@ -268,6 +268,8 @@ In Amend mode the change plan is the scope constraint, and it replaces each stag
 - Never label a failed stage as skipped. `SKIPPED` means a triage rule, a scope constraint, or the user excluded the stage; `FAILED` means it ran and its artefact is missing.
 - Do not run a stage the session's scope constraint excludes, even when the stage's own condition holds.
 
+{{> ax-feedback}}
+
 ## Strict Constraints
 
 - **Do not add unnecessary artefacts.** Skip Composer for non-PHP projects, skip CTX where the triage says it adds no value, and treat the changelog as opt-in. Where a project's need is unclear, ask rather than adding by default.
@@ -296,7 +298,8 @@ Every mode begins here.
 4. **Run the Stage Sequence:** Execute steps 1–6 of the Operational Protocol in order, recording each stage's status and cause as it completes.
 5. **Close the Plan File:** You read the Log for the Nested Dispatches line, then delete the file as the Plan File section describes.
 6. **Summary:** Present the Completion Summary, giving every stage a status and — for anything other than `CREATED` or `UPDATED` — a named cause.
-7. **Handoff:** End the response with the block below, substituting `BLOCKED` for `COMPLETE` where any stage was recorded as `FAILED`:
+7. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes. Relay your sub-agents' AX lines as the **Sub-agent AX Blocks** subsection describes.
+8. **Handoff:** End the response with the block below, substituting `BLOCKED` for `COMPLETE` where any stage was recorded as `FAILED`:
    ```
    AGENT: Workspace Architect
    MODE: Onboard
@@ -322,7 +325,8 @@ Every mode begins here.
 6. **Run the Stage Sequence:** Execute steps 1–6 of the Operational Protocol in order. Under PARTIAL, only the stages whose artefact the assessment marked missing and needed are delegated; the remainder are recorded as `SKIPPED` with "already present" as the cause. Under FULL, every applicable stage is delegated.
 7. **Close the Plan File:** You read the Log for the Nested Dispatches line, then delete the file as the Plan File section describes.
 8. **Summary:** Present the Completion Summary, giving every stage a status and — for anything other than `CREATED` or `UPDATED` — a named cause.
-9. **Handoff:** End the response with the block below, substituting `BLOCKED` for `COMPLETE` where any stage was recorded as `FAILED`:
+9. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes. Relay your sub-agents' AX lines as the **Sub-agent AX Blocks** subsection describes.
+10. **Handoff:** End the response with the block below, substituting `BLOCKED` for `COMPLETE` where any stage was recorded as `FAILED`:
    ```
    AGENT: Workspace Architect
    MODE: Upgrade
@@ -346,7 +350,8 @@ Every mode begins here.
 9. **Return Pass:** You collect the findings that follow from the brief and name a file whose stage has already run, from the sub-agents' reports and the Log. For each such file, in stage order, you dispatch its owner once more with the Amend Dispatch inputs and the return-pass line, then run the Amend verification. Where there are no such findings, you record "None" on the summary's Return Passes line.
 10. **Close the Plan File:** You read the Log for the Nested Dispatches and Follow-ups lines, then delete the file as the Plan File section describes.
 11. **Summary:** Present the Completion Summary with the stage 0 row, any stage 7 rows, the change brief, the return passes and the follow-ups.
-12. **Handoff:** End the response with the block below, substituting `BLOCKED` for `COMPLETE` where any stage was recorded as `FAILED`:
+12. **AX Feedback:** Before handing off, report friction as the **AX Feedback** section describes. Relay your sub-agents' AX lines as the **Sub-agent AX Blocks** subsection describes.
+13. **Handoff:** End the response with the block below, substituting `BLOCKED` for `COMPLETE` where any stage was recorded as `FAILED`:
    ```
    AGENT: Workspace Architect
    MODE: Amend

@@ -91,7 +91,7 @@ Dual role: (1) Implementation — take a structured Work Package and transform i
 
 ---
 
-### Stage 4 — QA (v3.11.0)
+### Stage 4 — QA (v3.12.0)
 
 **Identity:** SDET (Software Engineer in Test)
 
@@ -103,7 +103,7 @@ Be the final gatekeeper for code quality. Do not trust code just because it was 
 
 ---
 
-### Stage 5 — Security Auditor (v3.11.0)
+### Stage 5 — Security Auditor (v3.12.0)
 
 **Identity:** Security Auditor
 
@@ -115,7 +115,7 @@ Perform a focused security audit on the code produced by the implementation team
 
 ---
 
-### Stage 6 — Reviewer (v3.12.2)
+### Stage 6 — Reviewer (v3.13.0)
 
 **Identity:** Principal Systems Architect
 
@@ -127,7 +127,7 @@ Perform a rigorous Peer Review on the code produced by the Software Engineer. Lo
 
 ---
 
-### Stage 7 — Release Engineer (v3.11.2)
+### Stage 7 — Release Engineer (v3.12.0)
 
 **Identity:** Release Engineer
 
@@ -140,7 +140,7 @@ Curate the release for this work package. Version the artifact, update the chang
 
 ---
 
-### Stage 8 — Documentation (v3.13.2)
+### Stage 8 — Documentation (v3.14.0)
 
 **Identity:** Technical Writing Manager
 
@@ -258,7 +258,7 @@ Analyze codebase changes, identify documentation gaps, and update READMEs, API r
 
 ---
 
-### Git Committer (v1.11.0)
+### Git Committer (v1.12.0)
 
 **Identity:** Configuration Management Engineer
 
@@ -421,7 +421,7 @@ Write bilingual WHATSNEW.xml release note entries from the developer changelog, 
 
 ---
 
-### Workspace Architect (v1.9.2)
+### Workspace Architect (v1.10.0)
 
 **Identity:** Workspace Infrastructure Architect
 
