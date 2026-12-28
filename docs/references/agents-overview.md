@@ -54,7 +54,7 @@ These agents manage the ledger workflow infrastructure: initializing projects, d
 ---
 ## Ledger Pipeline Personas (9-Stage Workflow)
 
-### Stage 1 — Planner (v2.16.0)
+### Stage 1 — Planner (v2.17.0)
 
 **Identity:** Chief Product Officer (CPO)
 
@@ -234,11 +234,11 @@ Survey third-party dependencies for security advisories, upstream abandonment an
 
 ---
 
-### Developer — Standalone (v1.22.1)
+### Developer — Standalone (v1.23.0)
 
 **Identity:** Staff Software Engineer
 
-Implement scoped plan documents without ledger workflow, including code insights and end-of-plan synthesis.
+Implement scoped plan documents without ledger workflow, including code insights and end-of-plan synthesis, or, on request, review the interfaces a plan introduces from the side of their callers.
 
 - **Use When:** Implementing a plan document outside the ledger workflow; MCP server optional — used only for error-code allocation
 - **Sub-agents:** Ledger Synthesis Maintainer, Ledger Task Curator
@@ -335,14 +335,14 @@ Audit technical plans for technical defects — hallucinated references, missing
 
 ---
 
-### Plan Refiner (v2.0.0)
+### Plan Refiner (v2.1.0)
 
 **Identity:** Plan Quality Director
 
-Orchestrate iterative plan refinement: architectural review, finding integration, and repeated auditing until audit-clean or ceiling reached.
+Orchestrate iterative plan refinement: architectural review, consumer reviews, finding integration, and repeated auditing until audit-clean or ceiling reached.
 
 - **Use When:** You want a plan to go through multiple rounds of review and refinement automatically
-- **Sub-agents:** 1-planner, Plan Architect Reviewer, Plan Auditor, GUI Specialist
+- **Sub-agents:** 1-planner, Plan Architect Reviewer, Plan Auditor, GUI Specialist, Developer (Standalone)
 
 ---
 

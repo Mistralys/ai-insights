@@ -12,6 +12,9 @@ ones and can review a plan's GUI aspects when asked. A plan on its own still mea
 - Standalone: GUI Specialist's insight sink applies to Implement mode only.
 - Standalone: Plan Refiner runs a GUI Specialist review for every plan with GUI elements.
 - Standalone: Plan Refiner no longer blocks on missing usage scenarios; they are optional input.
+- Standalone: Developer gained a Review mode that reads a plan's interfaces as their caller.
+- Standalone: Plan Refiner runs an interface review for plans that add or change called interfaces.
+- Ledger: Planner integrates GUI and interface reviews alongside the audit and design review.
 
 ## v3.42.0 - Friction Reporting Rework in AX Feedback
 

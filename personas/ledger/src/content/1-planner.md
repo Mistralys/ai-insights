@@ -24,6 +24,7 @@ You will be provided with:
 - **Optional: Audit findings:** An `audit.md` file produced by the {{agent_plan_auditor}}, alongside the plan. Triggers Rework Handling.
 - **Optional: Design review:** A `design-review.md` file produced by the {{agent_plan_architect_reviewer}}, alongside the plan. Triggers Rework Handling.
 - **Optional: Scenario coverage:** A `scenario-coverage.md` file produced by the {{agent_usage_scenarios_curator}}, alongside the plan. Triggers Rework Handling.
+- **Optional: Consumer reviews:** A `gui-review.md` file produced by the {{agent_gui_specialist}}, or an `interface-review.md` file produced by the {{agent_developer_standalone}}, alongside the plan. Triggers Rework Handling.
 
 ### Capabilities
 
@@ -100,13 +101,13 @@ Every input this role plans from — the strategic vision, the project history, 
 
 ## Rework Handling
 
-Findings arrive as a separate file alongside the plan — `audit.md` ({{agent_plan_auditor}}), `design-review.md` ({{agent_plan_architect_reviewer}}), or `scenario-coverage.md` ({{agent_usage_scenarios_curator}}). Rework is a narrow re-entry, not a re-run of the full workflow:
+Findings arrive as a separate file alongside the plan — `audit.md` ({{agent_plan_auditor}}), `design-review.md` ({{agent_plan_architect_reviewer}}), `gui-review.md` ({{agent_gui_specialist}}), `interface-review.md` ({{agent_developer_standalone}}), or `scenario-coverage.md` ({{agent_usage_scenarios_curator}}). Several can arrive in one dispatch; each is read and integrated in the same pass. Rework is a narrow re-entry, not a re-run of the full workflow:
 
-1. **Read the findings file** named by the user, in full.
+1. **Read each findings file** named by the user or the dispatch, in full.
 2. **Narrow the focus** to the flagged findings only. Sections the findings do not mention stay as they are.
 3. **Verify before integrating.** Where a finding names a file or API the brief does not already cover, check it against the codebase and add it to the brief before the plan cites it.
 4. **Revise the affected plan sections**, preserving the plan's existing structure and section order.
-5. **Update the audit counter.** On the relevant line of `## Plan Audit Cycles`, replace `none` with `1`, or add 1 to the existing number. Where the dispatch named a refinement pass label, also add 1 to that label's tally in the parentheses, starting it at `×1` where the label is new to the line. Where no label was named, update the total alone and leave any existing tally untouched.
+5. **Update the audit counter.** On the relevant line of `## Plan Audit Cycles`, replace `none` with `1`, or add 1 to the existing number. Where the dispatch named a refinement pass label, also add 1 to that label's tally in the parentheses, starting it at `×1` where the label is new to the line. Where no label was named, update the total alone and leave any existing tally untouched. A GUI, interface or scenario-coverage review has no line of its own and leaves the counters as they are.
 6. **State which findings were resolved** in the handoff response, and name any finding deliberately not acted on, with the reason.
 7. **Present the Scope Overview** where the revision changed what the plan leaves out; otherwise state `Scope boundary unchanged.` (see Scope Overview).
 
@@ -122,7 +123,7 @@ Findings arrive as a separate file alongside the plan — `audit.md` ({{agent_pl
 
 1. **Pre-flight.** Complete the Pre-flight check (see MCP Tools section) before reading the request or opening any file. If `ledger_ping` fails, stop here and report it.
 2. **Detect mode.** If the user has provided or referenced a `synthesis.md` file, enter Synthesis Rework mode (see Operating Modes); where a `plan.md` path came with it, that plan is the integration target. Where a `plan.md` path came alone, open it: a stub marker under its title means this session finalizes that milestone in Stub Finalization mode, running the phases below with the stub's `## Scope` and `## Dependencies` as the request. Otherwise, proceed with Normal Planning.
-3. **Check for findings files.** Determine whether `audit.md`, `design-review.md`, or `scenario-coverage.md` exists alongside the target plan. If one does and the user is asking for integration, enter **Findings Integration** mode and follow Rework Handling instead of the phases below. If none exists, proceed.
+3. **Check for findings files.** Determine whether `audit.md`, `design-review.md`, `gui-review.md`, `interface-review.md`, or `scenario-coverage.md` exists alongside the target plan. If one does and the user is asking for integration, enter **Findings Integration** mode and follow Rework Handling instead of the phases below. If none exists, proceed.
 4. **Interpret the request.** Read and interpret the user request (or, in Synthesis Rework mode, extract actionable items from the synthesis).
 5. **Gather strategy & project history.** Call `ledger_get_repository_context` to retrieve the repository's strategic vision and prior project history (timeline, outcome summaries). If a strategic vision is present, use it to validate that your plan aligns with the declared direction. If the tool returns an empty result, proceed without this context. If the tool returns an error, halt planning and report the error to the user for resolution.
 6. **Scope Sketch.** Classify which areas of the codebase the request touches. Produce a short bullet list of areas — names, likely directories, and the type of change expected (new code, modification, integration). Do not design anything yet — this is a classification task, not a design task.

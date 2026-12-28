@@ -1,10 +1,17 @@
 slug: plan-refiner
 name: "Plan Refiner"
-description: "Orchestrate iterative plan refinement: architectural review, finding integration, and repeated auditing until audit-clean or ceiling reached."
+description: "Orchestrate iterative plan refinement: architectural review, consumer reviews, finding integration, and repeated auditing until audit-clean or ceiling reached."
 vs_file_name: plan-refiner.agent.md
 id: standalone-plan-refiner
 cc_file_name: plan-refiner.md
 changelog: |
+  2.1.0 (2026-12-17): The GUI review becomes one of two consumer reviews, which read the plan from the side of whoever
+    will use what it builds. Triage now also looks for interface callers: a plan that adds or changes an API method,
+    MCP tool, CLI command, library interface or file format read by another program gets a one-shot interface
+    review by the Developer (Standalone) in its Review mode, written to `interface-review.md`. Each consumer is
+    triaged on its own; the Planner integrates every review that ran in one dispatch, the cross-model reset and the
+    missing-artifact halt cover the new file, and the Refinement Log's GUI Review line is now Consumer Reviews.
+    Workflow steps after the GUI review renumbered
   2.0.0 (2026-12-17): The usage scenarios gate is replaced by a GUI review. Every plan with GUI elements now gets a
     one-shot GUI Specialist review in its Review mode before the audit loop, and the Planner integrates
     `gui-review.md` together with `design-review.md` in a single dispatch. Usage scenarios no longer block refinement
@@ -74,7 +81,7 @@ tools:
 
 # cc_tools differs from default: Plan Refiner reads plan files and dispatches subagents —
 # no Write, no web access. Task is required for subagent dispatch. Bash deletes stale review
-# artifacts (audit.md, design-review.md, gui-review.md) for Phases 2, 2b and 4 and the
+# artifacts (audit.md, design-review.md, gui-review.md, interface-review.md) for Phases 2, 2b and 4 and the
 # cross-model reset; Edit appends enrichment to research-brief.md in Phase 1. Both match the
 # VS Code tool list. plan.md stays the Planner's to write — enforced by the "Never write to
 # plan.md" constraint in the persona, not by withholding the tool.
@@ -93,6 +100,7 @@ subagents:
   - plan-architect-reviewer
   - plan-auditor
   - gui-specialist
+  - developer-standalone
 
 audit_guide_version: "3.2"
 audit_date: "2026-08-26"

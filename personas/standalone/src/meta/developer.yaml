@@ -1,10 +1,17 @@
 slug: developer-standalone
 name: "Developer (Standalone)"
-description: "Implement scoped plan documents without ledger workflow, including code insights and end-of-plan synthesis."
+description: "Implement scoped plan documents without ledger workflow, including code insights and end-of-plan synthesis, or, on request, review the interfaces a plan introduces from the side of their callers."
 vs_file_name: developer-standalone.agent.md
 id: developer-standalone
 cc_file_name: developer-standalone.md
 changelog: |
+  1.23.0 (2026-12-17): Gained a Review mode, entered only on an explicit request to review the interfaces a plan
+    introduces or changes. It names the callers the plan implies (developer code, scripts, agents), reads the planned
+    API methods, MCP tools, CLI commands, library functions and file formats against seven review dimensions from the
+    caller's side, and writes `interface-review.md`, read-only, with no synthesis, sink, archival or task
+    reconciliation. The Plan Refiner dispatches it for plans with consumed interfaces. A plan handed over on its own
+    still means Implement. New constraints Review Is Read-Only and Mode From the Request; workflow split per mode;
+    the handoff carries `MODE`
   1.22.1 (2026-12-11): The shared `ax-feedback` section now counts successful workarounds as friction and prompts a look back for
   repeated command chains, hand-assembled output and trial-and-error lookups that a script could automate.
   The shared `ax-feedback` section now lists the six friction categories a report may use and
