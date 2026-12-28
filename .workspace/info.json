@@ -1,0 +1,9 @@
+{
+    "SchemaVersion": 1,
+    "Id": "ai-insights",
+    "Name": "AI Insights",
+    "Url": "https://github.com/Mistralys/ai-insights.git",
+    "Description": "Agentic knowledge repository, agent persona development and library, and agentic development workflow in one.",
+    "Settings": {},
+    "Files": []
+}
